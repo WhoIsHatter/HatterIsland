@@ -1,0 +1,778 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Настройки Острова</title>
+<style>
+:root {
+  color-scheme: dark;
+  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  color: #f3f1f6;
+  background: #101014;
+  --muted: #aaa6b4;
+  --line: #302c37;
+  --divider: #292630;
+  --accent: #c5aef6;
+  --surface: #1a181f;
+  --ui-duration: 180ms;
+  --ui-ease: cubic-bezier(.22,.65,.27,1);
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;min-width:300px}
+main { width: min(1100px, 100% - 48px); margin: 42px auto; }
+header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 24px; flex-wrap: wrap; }
+h1 {
+  display: flex; align-items: center; gap: 12px;
+  font-size: clamp(26px, 4vw, 38px); letter-spacing: -.045em; margin: 0; font-weight: 670;
+}
+h1::before {
+  content: ""; width: 27px; height: 15px; flex: none; border-radius: 9px;
+  background: #17141e; border: 1px solid #786697; box-shadow: inset 0 1px #b59bdc55;
+}
+#status {
+  display: inline-flex; align-items: center; gap: 7px; min-height: 27px; padding: 3px 9px;
+  font-size: 12px; color: var(--muted); background: var(--surface); border: 1px solid var(--line); border-radius: 99px;
+}
+#status::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--muted); }
+#status[data-state="ready"]::before { background: #9ec6aa; }
+#status[data-state="saving"]::before { background: var(--accent); }
+#status[data-state="error"]::before { background: #f0a3ac; }
+nav {
+  display: flex; gap: 4px; flex-wrap: wrap; width: fit-content; max-width: 100%;
+  background: #17151c; border: 1px solid var(--line); padding: 5px; border-radius: 13px; margin-bottom: 18px;
+}
+button {
+  background: #25212d; border: 1px solid transparent; border-radius: 8px; color: inherit; font: inherit;
+  min-height: 30px; padding: 6px 12px; cursor: pointer;
+  transition: background var(--ui-duration), border-color var(--ui-duration), color var(--ui-duration), opacity var(--ui-duration);
+}
+button:hover { background: #31283e; }
+button:disabled{opacity:.38;cursor:default}
+button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+nav button { background: transparent; color: #beb8c9; font-size: 13px; min-height: 34px; }
+nav button[aria-selected=true] { color: #f0e8ff; background: #322a40; border-color: #4d405e; font-weight: 600; }
+.board { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, .63fr); align-items: start; gap: 18px; }
+form{min-width:0}
+.panel section { background: var(--surface); border: 1px solid var(--line); border-radius: 15px; overflow: hidden; margin-bottom: 12px; }
+.panel:not([hidden]){animation:panel-in var(--ui-duration) var(--ui-ease) both}
+@keyframes panel-in{from{opacity:.55;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
+h2 { font-size: 16px; margin: 0; padding: 14px 16px; font-weight: 650; letter-spacing: -.014em; }
+.row {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  min-height: 47px; padding: 9px 16px; border-top: 1px solid var(--divider); font-size: 14px; line-height: 1.35;
+}
+label.row { transition: background var(--ui-duration); }
+label.row:hover { background: #201d27; }
+.row:has(input:disabled, select:disabled) { opacity: .57; }
+small { display: block; color: var(--muted); font-size: 12px; margin-top: 3px; }
+input[type=checkbox]{appearance:none;margin:0;width:34px;height:20px;flex:none;border:1px solid #5b5466;background:#3b3447;border-radius:11px;display:grid;align-items:center;cursor:pointer}
+input[type=checkbox]::before{content:"";width:12px;height:12px;border-radius:50%;background:#dad4e4;margin-left:3px;transition:transform var(--ui-duration) var(--ui-ease)}
+input[type=checkbox]:checked{background:#604b7f;border-color:#8470a8}
+input[type=checkbox]:checked::before{transform:translateX(14px);background:#eee2ff}
+input[type=color]{padding:2px;width:38px;height:25px;background:#262130;border:1px solid #524861;border-radius:5px;cursor:pointer}
+select{max-width:53%;min-width:0;border:1px solid #494153;background:#25212d;color:inherit;border-radius:8px;padding:6px 8px;font:inherit}
+select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.swatch{display:flex;gap:8px;align-items:center;color:var(--muted);font:12px ui-monospace,monospace}
+.range{display:grid;grid-template-columns:minmax(0,1fr) 70px;gap:6px 12px}
+.range input {
+  grid-column: 1 / -1; width: 100%; height: 18px; margin: 0; appearance: none; background: transparent; cursor: pointer;
+  --range-fill: linear-gradient(90deg, var(--accent) var(--range-progress, 0%), #3c3547 var(--range-progress, 0%));
+}
+.range input::-webkit-slider-runnable-track { height: 4px; border-radius: 3px; background: var(--range-fill); }
+.range input::-moz-range-track { height: 4px; border-radius: 3px; background: var(--range-fill); }
+.range input::-webkit-slider-thumb {
+  appearance: none; width: 13px; height: 13px; margin-top: -4.5px;
+  border: 1px solid #ede1ff; border-radius: 50%; background: var(--accent);
+}
+.range input::-moz-range-thumb { width: 11px; height: 11px; border: 1px solid #ede1ff; border-radius: 50%; background: var(--accent); }
+.range input:disabled { cursor: default; }
+output { justify-self: end; align-self: center; text-align: right; padding: 2px 7px; background: #25202e; border-radius: 6px; color: #dfcff9; font-size: 12px; font-variant-numeric: tabular-nums; }
+.theme-buttons{justify-content:flex-start;flex-wrap:wrap}
+.theme-buttons button{font-size:13px}
+.theme-buttons button[aria-pressed=true]{border-color:#9278b4;background:#3a2e4c}
+.tool-row,.tool-head{display:grid;grid-template-columns:minmax(100px,1fr) 62px 78px 66px;align-items:center;gap:6px}
+.tool-row input{justify-self:center}
+.tool-head{min-height:34px;color:var(--muted);font-size:11px;text-align:center}
+.tool-head span:first-child{text-align:left}
+.tool-order{display:flex;gap:4px;justify-content:center}
+.tool-order button{padding:3px 7px}
+.order-mode{justify-content:flex-start;flex-wrap:wrap}
+.order-mode button[aria-pressed=true]{background:#3a2e4c;border-color:#9278b4}
+aside{position:sticky;top:18px;background:var(--surface);border:1px solid var(--line);border-radius:15px;overflow:hidden}
+.preview-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;min-height:53px}
+.preview-head h2{padding:0;font-size:14px}
+#preview-mode{font-size:12px;padding:5px 8px}
+.preview-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:5px}
+.preview-actions button,.preview-actions select{padding:5px 8px;font-size:12px;max-width:none}
+.mini-panel{width:min(100%,var(--mini-width,280px));min-height:var(--mini-height,184px);padding:9px;background:color-mix(in srgb,var(--fill),var(--ink) 7%);color:var(--ink);border-radius:var(--mini-radius,12px);opacity:var(--panel-opacity,1);box-shadow:0 8px 22px #0006}
+.mini-panel h3{font-size:12px;font-weight:650;margin:0 0 8px}
+.mini-body{display:grid;grid-template-columns:84px minmax(0,1fr);gap:6px}
+.mini-panel.across .mini-body{grid-template-columns:1fr}
+.mini-nav{display:flex;gap:2px;flex-direction:column;border-radius:7px;padding:3px;background:color-mix(in srgb,var(--fill),var(--ink) 5%)}
+.mini-panel.across .mini-nav{flex-flow:row wrap}
+.mini-nav span{display:flex;gap:4px;align-items:center;font-size:9px;padding:var(--mini-row,4px) 5px;border-radius:5px}
+.mini-nav .active{background:color-mix(in srgb,var(--fill),var(--tone) 29%);color:var(--tone)}
+.mini-nav .mark{width:5px;height:5px;border-radius:2px;background:currentColor;opacity:.8}
+.mini-content{background:var(--fill,#000);border-radius:8px;padding:8px;font-size:10px}
+.mini-lines{display:grid;gap:6px;margin-top:10px}
+.mini-lines i{display:block;width:80%;height:4px;border-radius:4px;background:currentColor;opacity:.12}
+.mini-lines i:nth-child(2){width:63%}.mini-lines i:nth-child(3){width:71%}
+.mini-menu{width:min(100%,210px);padding:6px;background:color-mix(in srgb,var(--fill),var(--ink) 7.5%);color:var(--ink);border-radius:var(--mini-menu-radius,12px);box-shadow:0 8px 22px #0006;font-size:12px}
+.mini-menu strong{display:block;padding:5px 8px;color:color-mix(in srgb,var(--ink) 72%,var(--fill))}
+.mini-menu-row{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:8px;padding:var(--mini-menu-row,5px) 8px;border-radius:6px}
+.mini-menu-row:last-child{background:color-mix(in srgb,var(--fill),var(--tone) 21%)}
+.mini-menu-row b{color:var(--tone);font-weight:500}
+.preview{position:relative;min-height:var(--preview-height,230px);padding:28px 15px;border-top:1px solid var(--line);display:grid;align-content:start;justify-items:center;background:radial-gradient(ellipse at 50% 12%,#352d42,#221f2a 72%);overflow:hidden}
+.preview.grid{background-image:radial-gradient(#5a5068 1px,transparent 1px),radial-gradient(ellipse at 50% 12%,#352d42,#221f2a 72%);background-size:var(--grid,22px) var(--grid,22px),100% 100%;background-position:center}
+.capsule{position:relative;width:min(100%,var(--capsule-width,145px));height:var(--capsule-height,34px);padding:0 10px;background:var(--fill,#000);color:var(--ink,#f4f4f7);border:0;border-radius:var(--radius,17px);opacity:var(--opacity,1);box-shadow:var(--shadow,0 6px 16px #0007);font-size:var(--font-size,13px);font-variant-numeric:tabular-nums;transition:width var(--duration,300ms),height var(--duration,300ms),border-radius var(--duration,300ms)}
+.capsule:hover{background:var(--fill,#000)}
+.character-eyes{display:inline-flex;gap:5px;margin-left:8px;vertical-align:middle}
+.character-eyes::before,.character-eyes::after{content:"";width:3px;height:7px;border-radius:3px;background:currentColor}
+.preview.character-motion .character-eyes{animation:blink var(--blink-duration,4700ms) infinite}
+@keyframes blink{0%,88%,96%,100%{transform:scaleY(1)}92%{transform:scaleY(.14)}}
+#liquid-preview{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;opacity:var(--opacity,1)}
+@media(max-width:750px){main{width:calc(100% - 30px);margin:22px auto}.board{display:flex;flex-direction:column-reverse}.board>*{width:100%}aside{position:static}.preview{min-height:min(var(--preview-height,230px),230px)}}
+@media(max-width:460px){
+  header { margin-bottom: 17px; }
+  h1 { gap: 8px; }
+  h1::before { width: 22px; height: 13px; }
+  nav { width: 100%; }
+  nav button { flex: 1 1 auto; padding-inline: 8px; }
+  .row { padding-inline: 12px; }
+  .tool-row,.tool-head{grid-template-columns:minmax(74px,1fr) 45px 49px 54px}
+  .tool-order button{padding:3px 5px}
+}
+@media(prefers-reduced-motion:reduce){*,*::before{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<main>
+<header><h1>Настройки Острова</h1><span id="status" role="status">Подключение…</span></header>
+<nav aria-label="Разделы настроек" role="tablist">
+  <button type="button" role="tab" id="tab-appearance" aria-controls="appearance" aria-selected="true">Внешний вид</button>
+  <button type="button" role="tab" id="tab-tools" aria-controls="tools" aria-selected="false">Инструменты</button>
+  <button type="button" role="tab" id="tab-menus" aria-controls="menus" aria-selected="false">Меню</button>
+  <button type="button" role="tab" id="tab-effects" aria-controls="effects" aria-selected="false">Эффекты</button>
+  <button type="button" role="tab" id="tab-motion" aria-controls="motion" aria-selected="false">Движение</button>
+</nav>
+<div class="board">
+<form id="settings">
+  <div class="panel" id="appearance" role="tabpanel" aria-labelledby="tab-appearance">
+    <section><h2>Тема</h2>
+      <div class="row theme-buttons" id="themes">
+        <button type="button" data-theme="dark">Чёрная</button><button type="button" data-theme="light">Светлая</button><button type="button" data-theme="custom">Своя палитра</button>
+      </div>
+      <div class="row theme-buttons">
+        <button type="button" data-palette="graphite">Графит</button><button type="button" data-palette="night">Ночной синий</button><button type="button" data-palette="cream">Кремовая</button>
+      </div>
+      <label class="row">Фон капсулы <span class="swatch"><output for="surfaceColor"></output><input id="surfaceColor" name="surfaceColor" type="color" value="#101012"></span></label>
+      <label class="row">Текст <span class="swatch"><output for="textColor"></output><input id="textColor" name="textColor" type="color" value="#f4f4f6"></span></label>
+      <label class="row">Акцент <span class="swatch"><output for="accentColor"></output><input id="accentColor" name="accentColor" type="color" value="#c5aef6"></span></label>
+    </section>
+    <section><h2>Капсула</h2>
+      <label class="row range">Размер <output for="islandSize"></output><input id="islandSize" name="islandSize" type="range" min="60" max="150" value="100" data-unit="%"></label>
+      <label class="row range">Скругление <output for="cornerRoundness"></output><input id="cornerRoundness" name="cornerRoundness" type="range" min="0" max="100" value="100" data-unit="%"></label>
+      <label class="row range">Непрозрачность <output for="islandOpacity"></output><input id="islandOpacity" name="islandOpacity" type="range" min="45" max="100" value="100" data-unit="%"></label>
+      <label class="row">Тень <input name="showShadow" type="checkbox"></label>
+      <label class="row"><span>Живой остров <small>Моргает и иногда пританцовывает</small></span><input name="showCharacter" type="checkbox" checked></label>
+    </section>
+  </div>
+  <div class="panel" id="tools" role="tabpanel" aria-labelledby="tab-tools" hidden>
+    <section><h2>Уведомления Windows</h2>
+      <div class="row"><small>Включаются в меню острова по правому клику.</small></div>
+      <label class="row"><span>Скрывать баннеры Windows <small>Включает «Не беспокоить», пока Остров показывает уведомления.</small></span><input name="suppressWindowsBanners" type="checkbox" checked></label>
+      <label class="row">Показывать подробности под заголовком <input name="showNotificationBody" type="checkbox" checked></label>
+      <label class="row range">Время показа <output for="notificationSeconds"></output><input id="notificationSeconds" name="notificationSeconds" type="range" min="3" max="12" value="6" data-unit=" с"></label>
+      <label class="row">Звук сообщения <input name="playNotificationSound" type="checkbox" checked></label>
+    </section>
+    <section><h2>Звуки</h2>
+      <label class="row">Звук завершения таймера <input name="playTimerSound" type="checkbox" checked></label>
+      <label class="row range">Громкость звуков Острова <output for="notificationVolume"></output><input id="notificationVolume" name="notificationVolume" type="range" min="0" max="100" value="45" data-unit="%"></label>
+    </section>
+    <section><h2>На острове</h2>
+      <label class="row">Часы <input name="showClock" type="checkbox"></label>
+      <label class="row">Секунды <input name="showSeconds" type="checkbox"></label>
+      <label class="row">12-часовой формат <input name="clock12Hour" type="checkbox"></label>
+      <label class="row">Дата <input name="showDate" type="checkbox"></label>
+      <label class="row">Текущий трек <input name="showMedia" type="checkbox"></label>
+      <label class="row">Кольцо таймера <input name="showTimerRing" type="checkbox" checked></label>
+      <label class="row"><span>Заряд <small>На устройствах с батареей</small></span><input name="showBattery" type="checkbox"></label>
+    </section>
+    <section><h2>Текст песни</h2>
+      <label class="row">Автоматический показ <select name="lyricsDisplay">
+        <option value="inline">В основном острове</option>
+        <option value="separate">В отдельной капсуле</option>
+        <option value="scatter">Отдельная капсула для каждой строки</option>
+        <option value="puppet">Марионетка</option>
+        <option value="off">Выключен</option>
+      </select></label>
+      <label class="row range"><span>Убирать капсулу через <small>Количество новых строк. При 2 первая уйдёт с появлением третьей.</small></span>
+        <output for="lyricsCapsuleLifetime"></output><input id="lyricsCapsuleLifetime" name="lyricsCapsuleLifetime" type="range" min="1" max="8" value="2"></label>
+      <label class="row"><span>Плашки в «Марионетке» <small>Сколько строк остаётся одновременно. Новое щупальце начинает расти за 3 секунды до строки.</small></span>
+        <output for="puppetCapsuleLifetime"></output><input id="puppetCapsuleLifetime" name="puppetCapsuleLifetime" type="range" min="1" max="8" value="2"></label>
+      <label class="row"><span>Скорость заполнения капсулы <small>Действует на новые плашки «Марионетки» и их обратную анимацию.</small></span>
+        <output for="puppetFormationSpeed"></output><input id="puppetFormationSpeed" name="puppetFormationSpeed" type="range" min="50" max="200" step="5" value="100" data-unit="%"></label>
+      <label class="row"><span>Импульс по щупальцам <small>На сильном ударе цветная полоска бежит от острова к плашке.</small></span><input name="puppetBeatPulse" type="checkbox" checked></label>
+      <label class="row"><span>Акцент под словом <small>Свет в цвет обложки и мягкий изгиб нижней кромки скользят за словами песни.</small></span><input name="lyricsWordGlow" type="checkbox" checked></label>
+      <label class="row"><span>Стеклянная капсула <small>Полупрозрачная плашка с оттенком обложки у нижней кромки.</small></span><input name="lyricsGlass" type="checkbox"></label>
+      <label class="row"><span>Следующая строка <small>Показывает следующую строку приглушённо и поднимает её на место текущей.</small></span><input name="lyricsNextLine" type="checkbox"></label>
+      <label class="row"><span>Положение новой капсулы</span><select name="lyricsScatterPlacement">
+        <option value="random">Рандом</option>
+        <option value="cursor">От курсора</option>
+      </select></label>
+      <label class="row range"><span>Максимальная дальность <small>От указателя до ближайшего края капсулы.</small></span>
+        <output for="lyricsCursorDistance"></output><input id="lyricsCursorDistance" name="lyricsCursorDistance" type="range" min="80" max="650" value="240" data-unit=" пкс"></label>
+      <label class="row range"><span>Сдвиг подсветки <small>Плюс — раньше, минус — позже.</small></span>
+        <output for="lyricsTimingOffset"></output><input id="lyricsTimingOffset" name="lyricsTimingOffset" type="range" min="-1500" max="1500" step="25" value="0" data-unit=" мс"></label>
+      <div class="row"><small>Остров ищет текст в LRCLIB, LrcAPI, lrc.red, Better Lyrics и lyrics.ovh. Текст без тайминга и поиск на Genius доступны во вкладке «Текст песни».</small></div>
+    </section>
+    <section><h2>Вкладки и быстрые кнопки</h2>
+      <div class="row order-mode" aria-label="Что сортировать">
+        <button type="button" data-order-mode="toolOrder" aria-pressed="true">Порядок вкладок</button>
+        <button type="button" data-order-mode="quickTools" aria-pressed="false">Порядок кнопок</button>
+      </div>
+      <div class="row tool-head"><span>Название</span><span>Вкладка</span><span>Кнопка</span><span>Порядок</span></div>
+      <div id="tool-rows"></div>
+    </section>
+  </div>
+  <div class="panel" id="menus" role="tabpanel" aria-labelledby="tab-menus" hidden>
+    <section><h2>Панель инструментов</h2>
+      <label class="row">Навигация <select name="panelNavigation"><option value="sidebar">Слева</option><option value="top">Сверху</option></select></label>
+      <label class="row">Начальная вкладка <select name="panelStart" id="panelStart"></select></label>
+      <label class="row range">Ширина <output for="panelWidth"></output><input id="panelWidth" name="panelWidth" type="range" min="460" max="700" value="570" data-unit=" px"></label>
+      <label class="row range">Высота <output for="panelHeight"></output><input id="panelHeight" name="panelHeight" type="range" min="360" max="560" value="430" data-unit=" px"></label>
+      <label class="row range">Скругление <output for="panelRadius"></output><input id="panelRadius" name="panelRadius" type="range" min="0" max="32" value="22" data-unit=" px"></label>
+      <label class="row range">Непрозрачность <output for="panelOpacity"></output><input id="panelOpacity" name="panelOpacity" type="range" min="65" max="100" value="100" data-unit="%"></label>
+      <label class="row">Закрывать при потере фокуса <input name="panelAutoClose" type="checkbox"></label>
+    </section>
+    <section><h2>Меню</h2>
+      <label class="row">Размер строк <select name="menuDensity"><option value="compact">Компактный</option><option value="comfortable">Обычный</option><option value="spacious">Свободный</option></select></label>
+      <label class="row">Значки у пунктов <input name="menuIcons" type="checkbox" checked></label>
+      <label class="row range">Скругление меню по ПКМ <output for="menuRadius"></output><input id="menuRadius" name="menuRadius" type="range" min="0" max="28" value="15" data-unit=" px"></label>
+    </section>
+  </div>
+  <div class="panel" id="effects" role="tabpanel" aria-labelledby="tab-effects" hidden>
+    <section><h2>Музыкальный контур</h2>
+      <label class="row"><span>Волна по периметру <small>Цвет берётся из обложки текущего трека.</small></span><input name="showMusicGlow" type="checkbox" checked></label>
+      <label class="row range">Яркость линии <output for="musicGlowIntensity"></output><input id="musicGlowIntensity" name="musicGlowIntensity" type="range" min="0" max="100" value="55" data-unit="%"></label>
+      <label class="row"><span>Реакция на бас <small>Волна становится глубже, а плашка мягко растягивается. В игровом режиме остаётся лёгкое движение волны.</small></span><input name="musicGlowBass" type="checkbox" checked></label>
+      <label class="row"><span>Вдох перед припевом <small>Контур затихает в паузах и вспыхивает на возвращении ритма.</small></span><input name="contourBreath" type="checkbox" checked></label>
+      <label class="row"><span>Два цвета обложки <small>Второй оттенок проявляется на гребнях волны.</small></span><input name="contourTwoTone" type="checkbox" checked></label>
+      <label class="row">Искра на сильном ударе <input name="contourSparks" type="checkbox" checked></label>
+      <label class="row"><span>Финал трека <small>Если плеер передаёт длительность, волна затихает к концу.</small></span><input name="trackFinale" type="checkbox" checked></label>
+    </section>
+    <section><h2>Атмосфера</h2>
+      <label class="row"><span>Отголосок строки <small>После последнего слова оттенок трека на секунду остаётся в капсуле.</small></span><input name="lyricsAfterglow" type="checkbox" checked></label>
+      <label class="row"><span>Ночной режим <small>Обложка и строка в свёрнутом острове. Часы и заряд видны при наведении.</small></span><input name="musicNightMode" type="checkbox"></label>
+      <label class="row">Плавная смена обложек <input name="trackCoverMotion" type="checkbox" checked></label>
+      <label class="row"><span>Капсулы в такт <small>Пружинящий вход строки в режиме «От курсора», если рядом был удар.</small></span><input name="lyricsBeatEntrance" type="checkbox" checked></label>
+    </section>
+    <section><h2>Живой остров</h2>
+      <label class="row">Моргать <input name="characterBlink" type="checkbox" checked></label>
+      <label class="row">Пританцовывать <input name="characterDance" type="checkbox" checked></label>
+    </section>
+    <section><h2>Настройки волны</h2>
+      <label class="row"><span>Волна в раскрытом плеере <small>Когда музыкальный контур выключен.</small></span><input name="showWaves" type="checkbox"></label>
+      <label class="row range">Высота волн <output for="waveHeight"></output><input id="waveHeight" name="waveHeight" type="range" min="25" max="200" value="100" data-unit="%"></label>
+      <label class="row"><span>Цвет волны <small>Для контура используется, если у трека нет выраженного цвета.</small></span><span class="swatch"><output for="waveColor"></output><input id="waveColor" name="waveColor" type="color" value="#a63f63"></span></label>
+    </section>
+  </div>
+  <div class="panel" id="motion" role="tabpanel" aria-labelledby="tab-motion" hidden>
+    <section><h2>Окно</h2>
+      <label class="row">Поверх других окон <input name="alwaysOnTop" type="checkbox"></label>
+      <label class="row">Анимации <input name="animate" type="checkbox"></label>
+      <label class="row"><span>Облегчать эффекты поверх игр <small>В полноэкранных играх работают переходы, магнитная привязка и облегчённая волна.</small></span><input name="optimizeFullscreen" type="checkbox"></label>
+      <label class="row"><span>Режим для Minecraft <small>Держит остров и текст поверх игры. Для F11 в Java Edition выбери оконный полноэкранный режим или режим без рамки в настройках Minecraft.</small></span><input name="minecraftOverlay" type="checkbox"></label>
+      <label class="row range">Скорость <output for="animationSpeed"></output><input id="animationSpeed" name="animationSpeed" type="range" min="50" max="175" step="5" value="100" data-unit="%"></label>
+      <label class="row range">Пауза перед раскрытием <output for="hoverDelay"></output><input id="hoverDelay" name="hoverDelay" type="range" min="0" max="500" value="85" data-unit=" мс"></label>
+      <label class="row range">Пауза перед сворачиванием <output for="collapseDelay"></output><input id="collapseDelay" name="collapseDelay" type="range" min="60" max="700" value="175" data-unit=" мс"></label>
+    </section>
+    <section><h2>Привязка</h2>
+      <label class="row">Показывать сетку <input name="showGrid" type="checkbox"></label>
+      <label class="row">Магнитная привязка <input name="snapToGrid" type="checkbox"></label>
+      <label class="row range">Шаг сетки <output for="gridSize"></output><input id="gridSize" name="gridSize" type="range" min="32" max="120" step="4" value="64" data-unit=" px"></label>
+    </section>
+  </div>
+</form>
+<aside aria-label="Предпросмотр">
+  <div class="preview-head"><h2>Предпросмотр</h2><div class="preview-actions">
+    <select id="preview-kind" aria-label="Что показать"><option value="island">Остров</option><option value="panel">Панель</option><option value="menu">Меню ПКМ</option></select>
+    <button type="button" id="preview-mode" aria-pressed="false">Развернуть</button>
+  </div></div>
+  <div class="preview" id="preview">
+    <button class="capsule" id="capsule" type="button" aria-label="Переключить состояние острова"><span id="capsule-label">Остров</span><span class="character-eyes" id="character-eyes" aria-hidden="true" hidden></span></button>
+    <canvas id="liquid-preview" aria-hidden="true" hidden></canvas>
+    <div class="mini-panel" id="mini-panel" hidden aria-label="Предпросмотр панели">
+      <h3>Инструменты</h3>
+      <div class="mini-body"><div class="mini-nav" id="mini-nav"></div><div class="mini-content">
+        <strong id="mini-title"></strong><div class="mini-lines" aria-hidden="true"><i></i><i></i><i></i></div>
+      </div></div>
+    </div>
+    <div class="mini-menu" id="mini-menu" hidden aria-label="Предпросмотр меню по правому клику">
+      <strong>Остров</strong>
+      <div class="mini-menu-row"><span class="menu-mark" aria-hidden="true">◷</span><span>Часы</span><b aria-hidden="true">✓</b></div>
+      <div class="mini-menu-row"><span class="menu-mark" aria-hidden="true">♫</span><span>Текущий трек</span><b aria-hidden="true">✓</b></div>
+      <div class="mini-menu-row"><span class="menu-mark" aria-hidden="true">⚙</span><span>Настройки</span><span></span></div>
+    </div>
+  </div>
+</aside>
+</div>
+</main>
+<script>
+const form = document.querySelector("#settings");
+const status = document.querySelector("#status");
+function writeStatus(message, state) {
+  status.textContent = message;
+  status.dataset.state = state;
+}
+const preview = document.querySelector("#preview");
+const capsule = document.querySelector("#capsule");
+const label = document.querySelector("#capsule-label");
+const eyes = document.querySelector("#character-eyes");
+const canvas = document.querySelector("#liquid-preview");
+const previewMode = document.querySelector("#preview-mode");
+const previewKind = document.querySelector("#preview-kind");
+const miniPanel = document.querySelector("#mini-panel");
+const miniMenu = document.querySelector("#mini-menu");
+const miniNav = document.querySelector("#mini-nav");
+const miniTitle = document.querySelector("#mini-title");
+const fields = [...form.querySelectorAll("input[name],select[name]")];
+const toolNames = { search:"Поиск", clipboard:"Буфер", notes:"Заметки", timer:"Таймер", screen:"Экран", lyrics:"Текст песни", weather:"Погода", system:"Система" };
+const palettes = {graphite:["#1c1d22","#f0f1f5","#b8c2e2"], night:["#0d1425","#eef4ff","#92afff"], cream:["#f5ede0","#2e2624","#80536d"]};
+const paletteFields = ["surfaceColor","textColor","accentColor"];
+const rows = new Map();
+const extras = { lightTheme:false, customPalette:false, hiddenTools:[], quickTools:["clipboard","notes","timer","search"], toolOrder:Object.keys(toolNames) };
+let orderMode = "toolOrder", panelPreviewKey = "";
+let config, pending = {}, saving = false, ready = false, saveTimer, frame = 0, expanded = false;
+
+function read(input) {
+  if (input.type === "checkbox") return input.checked;
+  if (input.type === "range") return input.valueAsNumber;
+  return input.value;
+}
+
+function rerender() {
+  config = { ...Object.fromEntries(fields.map(input => [input.name, read(input)])), ...extras };
+  const theme = config.customPalette ? "custom" : config.lightTheme ? "light" : "dark";
+  for (const button of document.querySelectorAll("[data-theme]"))
+    button.setAttribute("aria-pressed", button.dataset.theme === theme);
+  for (const button of document.querySelectorAll("[data-palette]"))
+    button.setAttribute("aria-pressed", config.customPalette && palettes[button.dataset.palette].every((color,index)=>color===config[paletteFields[index]]));
+  for (const key of paletteFields) form.elements[key].disabled = !config.customPalette;
+  form.elements.showSeconds.disabled = !config.showClock;
+  const scatterLyrics = config.lyricsDisplay === "scatter";
+  const puppetLyrics = config.lyricsDisplay === "puppet";
+  const floatingLyrics = scatterLyrics || config.lyricsDisplay === "separate" || puppetLyrics;
+  form.elements.lyricsWordGlow.disabled = !floatingLyrics;
+  form.elements.lyricsGlass.disabled = !floatingLyrics || config.lyricsWordGlow;
+  form.elements.lyricsNextLine.disabled = !floatingLyrics || config.lyricsWordGlow;
+  form.elements.lyricsCapsuleLifetime.disabled = !scatterLyrics;
+  form.elements.puppetCapsuleLifetime.disabled = !puppetLyrics;
+  form.elements.puppetFormationSpeed.disabled = !puppetLyrics || !config.animate;
+  form.elements.puppetBeatPulse.disabled = !puppetLyrics || !config.animate;
+  form.elements.lyricsScatterPlacement.disabled = !scatterLyrics;
+  form.elements.lyricsCursorDistance.disabled = !scatterLyrics || config.lyricsScatterPlacement !== "cursor";
+  form.elements.lyricsTimingOffset.disabled = config.lyricsDisplay === "off";
+  form.elements.notificationVolume.disabled = !config.playNotificationSound && !config.playTimerSound;
+  form.elements.clock12Hour.disabled = !config.showClock;
+  form.elements.gridSize.disabled = !config.showGrid && !config.snapToGrid;
+  document.documentElement.style.setProperty("--ui-duration", config.animate ? 18000 / config.animationSpeed + "ms" : "0ms");
+  form.elements.animationSpeed.disabled = !config.animate;
+  form.elements.musicGlowIntensity.disabled = !config.showMusicGlow;
+  form.elements.musicGlowBass.disabled = !config.showMusicGlow || !config.animate;
+  form.elements.contourBreath.disabled = !config.showMusicGlow || !config.animate;
+  form.elements.contourTwoTone.disabled = !config.showMusicGlow;
+  form.elements.contourSparks.disabled = !config.showMusicGlow || !config.animate;
+  form.elements.trackFinale.disabled = !config.showMusicGlow || !config.animate;
+  for (const key of ["characterBlink","characterDance"])
+    form.elements[key].disabled = !config.showCharacter || !config.animate;
+  for (const input of fields) {
+    const output = input.id && document.querySelector('output[for="' + input.id + '"]');
+    if (output) output.value = input.value + (input.dataset.unit || "");
+    if (input.type === "range") {
+      const minimum = Number(input.min || 0), maximum = Number(input.max || 100);
+      const percent = (input.valueAsNumber - minimum) * 100 / (maximum - minimum);
+      input.style.setProperty("--range-progress", percent + "%");
+    }
+  }
+  const size = config.islandSize / 100;
+  const panelPreview = previewKind.value === "panel";
+  const islandPreview = previewKind.value === "island";
+  const fill = config.customPalette ? config.surfaceColor : config.lightTheme ? "#f4f1ec" : "#000000";
+  const ink = config.customPalette ? config.textColor : config.lightTheme ? "#1e1b1c" : "#f4f4f7";
+  const tone = config.customPalette ? config.accentColor : config.lightTheme ? "#58437e" : "#c5aef6";
+  const night = config.musicNightMode && config.showMedia && !expanded;
+  config.fill = fill;
+  preview.classList.toggle("grid", config.showGrid);
+  preview.classList.toggle("character-motion", config.showCharacter && config.characterBlink && config.animate);
+  eyes.hidden = !config.showCharacter || expanded || night;
+  capsule.hidden = !islandPreview;
+  miniPanel.hidden = !panelPreview;
+  miniMenu.hidden = previewKind.value !== "menu";
+  previewMode.hidden = !islandPreview;
+  for (const icon of miniMenu.querySelectorAll(".menu-mark")) icon.style.visibility = config.menuIcons ? "visible" : "hidden";
+  const menuChecks = miniMenu.querySelectorAll("b");
+  menuChecks[0].hidden = !config.showClock;
+  menuChecks[1].hidden = !config.showMedia;
+  const values = {
+    "--grid": config.gridSize / 3 + "px", "--duration": config.animate ? 44000 / config.animationSpeed + "ms" : "0ms",
+    "--fill": fill, "--ink": ink, "--tone":tone,
+    "--opacity": config.islandOpacity / 100, "--shadow": config.showShadow ? "0 6px 16px #0007" : "none",
+    "--capsule-width": (expanded ? 312 : 152) * size + "px", "--capsule-height": (expanded ? 84 : 34) * size + "px",
+    "--font-size": 13 * size + "px", "--radius": (expanded ? 26 : 17) * size * config.cornerRoundness / 100 + "px",
+    "--blink-duration": 470000 / config.animationSpeed + "ms",
+    "--mini-width": config.panelWidth * .52 + "px",
+    "--mini-height": config.panelHeight * .46 + "px",
+    "--mini-radius": config.panelRadius * .55 + "px",
+    "--mini-row": {compact:"2px",comfortable:"4px",spacious:"6px"}[config.menuDensity],
+    "--mini-menu-radius": config.menuRadius * .7 + "px",
+    "--mini-menu-row": {compact:"3px",comfortable:"5px",spacious:"8px"}[config.menuDensity],
+    "--panel-opacity": config.panelOpacity / 100,
+    "--preview-height": panelPreview ? config.panelHeight * .46 + 48 + "px" : Math.max(205, 121 * size) + "px"
+  };
+  for (const [key, value] of Object.entries(values)) preview.style.setProperty(key, value);
+  if (panelPreview) renderPanelPreview();
+  const now = new Date();
+  const text = [];
+  if (config.showClock) text.push(now.toLocaleTimeString(config.clock12Hour?"en-US":"ru-RU", {hour:"2-digit",minute:"2-digit",hour12:config.clock12Hour,...(config.showSeconds?{second:"2-digit"}:{})}));
+  if (config.showDate) text.push(now.toLocaleDateString("ru-RU",{day:"numeric",month:"short"}));
+  label.textContent = night ? "♫  Текущая строка" : text.join(" · ") || "Остров";
+  if (!frame) frame = requestAnimationFrame(draw);
+}
+
+function renderPanelPreview() {
+  miniPanel.classList.toggle("across", config.panelNavigation === "top");
+  const visible = config.toolOrder.filter(id => !config.hiddenTools.includes(id));
+  const selected = visible.includes(config.panelStart) ? config.panelStart : visible[0];
+  const key = JSON.stringify([visible,selected,config.menuIcons]);
+  if (key === panelPreviewKey) return;
+  panelPreviewKey = key;
+  miniNav.replaceChildren(...visible.map(id => {
+    const item = document.createElement("span");
+    item.classList.toggle("active", id === selected);
+    if (config.menuIcons) {
+      const mark = document.createElement("i");
+      mark.className = "mark";
+      item.append(mark);
+    }
+    item.append(toolNames[id]);
+    return item;
+  }));
+  miniTitle.textContent = selected ? toolNames[selected] : "Нет видимых вкладок";
+}
+
+function setupTools() {
+  const container = document.querySelector("#tool-rows");
+  for (const [id, name] of Object.entries(toolNames)) {
+    form.elements.panelStart.add(new Option(name,id));
+    const row = document.createElement("div");
+    row.className = "row tool-row";
+    const title = document.createElement("span");
+    title.textContent = name;
+    const visible = document.createElement("input");
+    const shortcut = document.createElement("input");
+    for (const [input, description] of [[visible,"Показывать вкладку"],[shortcut,"Быстрая кнопка"]]) {
+      input.type = "checkbox";
+      input.setAttribute("aria-label", description + " · " + name);
+    }
+    visible.addEventListener("change", () => {
+      const hiddenTools = extras.hiddenTools.filter(tool => tool !== id);
+      if (!visible.checked) hiddenTools.push(id);
+      changeExtras({hiddenTools, quickTools: visible.checked ? extras.quickTools : extras.quickTools.filter(tool => tool !== id)});
+    });
+    shortcut.addEventListener("change", () => {
+      const quickTools = extras.quickTools.filter(tool => tool !== id);
+      if (shortcut.checked) quickTools.push(id);
+      changeExtras({quickTools});
+    });
+    const arrows = document.createElement("div");
+    arrows.className = "tool-order";
+    const addArrow = (direction, symbol) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = symbol;
+      button.addEventListener("click", () => {
+        const order = [...extras[orderMode]];
+        const index = order.indexOf(id);
+        [order[index], order[index + direction]] = [order[index + direction], order[index]];
+        changeExtras({[orderMode]:order});
+      });
+      arrows.append(button);
+      return button;
+    };
+    const up = addArrow(-1, "↑");
+    const down = addArrow(1, "↓");
+    row.append(title, visible, shortcut, arrows);
+    container.append(row);
+    rows.set(id, {row, visible, shortcut, up, down, title});
+  }
+}
+
+function updateToolRows() {
+  const order = extras[orderMode];
+  const orderedIds = [...new Set([...order,...extras.toolOrder])];
+  const container = document.querySelector("#tool-rows");
+  const active = document.activeElement;
+  if (orderedIds.some((id,index)=>container.children[index] !== rows.get(id).row)) {
+    for (const id of orderedIds) container.append(rows.get(id).row);
+    if (container.contains(active)) active.focus({preventScroll:true});
+  }
+  for (const [id, row] of rows) {
+    const quickIndex = extras.quickTools.indexOf(id);
+    const index = order.indexOf(id);
+    row.visible.checked = !extras.hiddenTools.includes(id);
+    row.shortcut.checked = quickIndex >= 0;
+    row.shortcut.disabled = !row.visible.checked || (quickIndex < 0 && extras.quickTools.length >= 4);
+    row.up.disabled = index < 1;
+    row.down.disabled = index < 0 || index === order.length - 1;
+    row.up.setAttribute("aria-label", "Выше · " + toolNames[id]);
+    row.down.setAttribute("aria-label", "Ниже · " + toolNames[id]);
+    row.title.textContent = index < 0 ? toolNames[id] : toolNames[id] + " · " + (index + 1);
+  }
+}
+
+function changeExtras(values) {
+  Object.assign(extras, values);
+  Object.assign(pending, values);
+  updateToolRows();
+  rerender();
+  schedule(0);
+}
+
+function edge(context, left, right, y, color, thickness, alpha) {
+  context.lineTo(right,y);
+  context.save();
+  context.strokeStyle = color;
+  context.lineWidth = thickness;
+  context.globalAlpha = alpha;
+  context.stroke();
+  context.restore();
+  context.lineTo(right,y-2);
+  context.lineTo(left,y-2);
+  context.closePath();
+  context.fill();
+}
+function perimeterWave(ctx, left, top, width, height, radius, amplitude, tick, size) {
+  const right = left + width, bottom = top + height;
+  const r = Math.max(.65, Math.min(radius, width/2, height/2));
+  const horizontal = width-2*r, vertical = height-2*r, arc = Math.PI*r/2;
+  const perimeter = 2*(horizontal+vertical)+4*arc;
+  const lobes = Math.max(4,Math.round(perimeter/(27*size)));
+  const highlights = config.contourTwoTone ? new Path2D() : null;
+  let highlighting = false;
+  let traveled = 0;
+  function plot(x,y,nx,ny,d) {
+    const phase = d/perimeter*Math.PI*2;
+    const drift = .42*Math.sin(tick/333+phase*3)+.20*Math.sin(phase*2-tick/1000);
+    const crest = .5+.5*Math.cos(phase*lobes+drift);
+    const peak = crest*crest*(.58+.27*Math.sin(phase*3-tick/213)+.15*Math.sin(phase*7+tick/435));
+    const depth = amplitude*(.32+.68*Math.max(0,ny)+.12*Math.max(0,-ny))*(.05+peak);
+    const px = x+nx*depth, py = y+ny*depth;
+    ctx.lineTo(px,py);
+    if (highlights && peak > .50) {
+      if (highlighting) highlights.lineTo(px,py);
+      else highlights.moveTo(px,py);
+    }
+    highlighting = peak > .50;
+  }
+  function side(x,y,dx,dy,nx,ny,length) {
+    const steps = Math.ceil(length/2);
+    for (let i=0;i<steps;i++) {
+      const d = length*i/steps;
+      plot(x+dx*d,y+dy*d,nx,ny,traveled+d);
+    }
+    traveled += length;
+  }
+  function corner(cx,cy,start) {
+    const steps = Math.ceil(arc/2);
+    for (let i=0;i<steps;i++) {
+      const fraction = i/steps, angle = start+fraction*Math.PI/2;
+      const nx = Math.cos(angle), ny = Math.sin(angle);
+      plot(cx+r*nx,cy+r*ny,nx,ny,traveled+arc*fraction);
+    }
+    traveled += arc;
+  }
+  ctx.beginPath();
+  side(left+r,top,1,0,0,-1,horizontal);
+  corner(right-r,top+r,-Math.PI/2);
+  side(right,top+r,0,1,1,0,vertical);
+  corner(right-r,bottom-r,0);
+  side(right-r,bottom,-1,0,0,1,horizontal);
+  corner(left+r,bottom-r,Math.PI/2);
+  side(left,bottom-r,0,-1,-1,0,vertical);
+  corner(left+r,top+r,Math.PI);
+  ctx.closePath();
+  ctx.strokeStyle = config.waveColor;
+  ctx.lineWidth = 1.55*size;
+  ctx.globalAlpha = (.28+config.musicGlowIntensity*.0072)*(config.musicNightMode && !expanded ? .45 : 1);
+  ctx.stroke();
+  if (highlights) {
+    const color = Number.parseInt(config.waveColor.slice(1),16);
+    const channel = shift => (((color >> shift) & 255) + 255) >> 1;
+    ctx.strokeStyle = `rgb(${channel(16)},${channel(8)},${channel(0)})`;
+    ctx.globalAlpha *= .83;
+    ctx.lineWidth = 1.4*size;
+    ctx.lineCap = "round";
+    ctx.stroke(highlights);
+  }
+}
+function draw(time) {
+  frame = 0;
+  const contour = config.showMusicGlow && config.musicGlowIntensity > 0;
+  const animate = config.animate && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const waves = previewKind.value === "island" && config.showMedia && (contour || (animate && expanded && config.showWaves));
+  if (!waves) {
+    canvas.hidden = true;
+    return;
+  }
+  canvas.hidden = false;
+  const bounds = canvas.getBoundingClientRect();
+  const pill = capsule.getBoundingClientRect();
+  const dpr = devicePixelRatio || 1;
+  const width = Math.round(bounds.width*dpr), height = Math.round(bounds.height*dpr);
+  if (canvas.width !== width || canvas.height !== height) { canvas.width=width; canvas.height=height; }
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.globalAlpha = 1;
+  ctx.clearRect(0,0,bounds.width,bounds.height);
+  ctx.fillStyle = config.fill;
+  const x = pill.left-bounds.left+pill.width/2, y = pill.bottom-bounds.top-.5;
+  const size = config.islandSize/100;
+  const corner = (expanded?26:17)*size*config.cornerRoundness/100;
+  const usable = Math.max(0,pill.width-corner*2);
+  const tick = animate ? time*config.animationSpeed/100 : 0;
+  if (contour) {
+    perimeterWave(ctx, pill.left-bounds.left-.65, pill.top-bounds.top-.65, pill.width+1.3, pill.height+1.3,
+      corner+.65, Math.min(18,config.waveHeight*.132)*size*.40, tick, size);
+  } else if (usable>5) {
+    const left = x-usable/2;
+    ctx.beginPath();
+    for (let u=0;u<usable;u+=2) {
+      const envelope = Math.pow(Math.sin(Math.PI*u/usable),.78);
+      const lobes = .5+.5*Math.cos(u/(24*size)*Math.PI*2+.14*Math.sin(tick/250+u*.07));
+      const pulse = .66+.34*Math.sin(u*.055-tick/143);
+      const amplitude = Math.min(18,config.waveHeight*.132)*size;
+      ctx.lineTo(left+u,y+envelope*amplitude*(.12+Math.pow(lobes,1.8)*pulse));
+    }
+    edge(ctx,left,x+usable/2,y,config.waveColor, size, 1);
+  }
+  if (animate) frame = requestAnimationFrame(draw);
+}
+
+function hydrate(data) {
+  for (const input of fields) {
+    if (Object.hasOwn(pending, input.name)) continue;
+    if (input.type === "checkbox") input.checked = Boolean(data[input.name]);
+    else input.value = data[input.name];
+  }
+  for (const key of Object.keys(extras)) if (!Object.hasOwn(pending,key)) extras[key] = data[key] ?? extras[key];
+  updateToolRows();
+  rerender();
+}
+
+async function load() {
+  if (saving || Object.keys(pending).length) return;
+  try {
+    const response = await fetch("/api/settings");
+    if (!response.ok) throw new Error();
+    hydrate(await response.json());
+    ready = true;
+    writeStatus("Подключено", "ready");
+  } catch { writeStatus("Остров недоступен", "error"); }
+}
+
+async function save() {
+  if (!ready || saving || !Object.keys(pending).length) return;
+  const changes = pending;
+  pending = {};
+  saving = true;
+  writeStatus("Сохраняю…", "saving");
+  try {
+    const response = await fetch("/api/settings", {
+      method:"PUT",headers:{"Content-Type":"application/json","X-Island-Settings":"1"},body:JSON.stringify(changes)
+    });
+    if (!response.ok) throw new Error();
+    hydrate(await response.json());
+    writeStatus("Сохранено", "ready");
+  } catch {
+    pending = {...changes,...pending};
+    writeStatus("Не удалось сохранить", "error");
+    return;
+  } finally { saving = false; }
+  if (Object.keys(pending).length) void save();
+}
+
+function schedule(delay) {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(save,delay);
+}
+
+const tabs = [...document.querySelectorAll("nav [role=tab]")];
+function selectTab(selected) {
+  for (const tab of tabs) {
+    tab.setAttribute("aria-selected", tab===selected);
+    tab.tabIndex = tab===selected ? 0 : -1;
+    document.getElementById(tab.getAttribute("aria-controls")).hidden = tab!==selected;
+  }
+  previewKind.value = selected.id === "tab-menus" || selected.id === "tab-tools" ? "panel" : "island";
+  if (ready) rerender();
+}
+
+for (const tab of tabs) {
+  tab.addEventListener("click",()=>selectTab(tab));
+  tab.addEventListener("keydown",event=>{
+    const offset = event.key==="ArrowRight"?1:event.key==="ArrowLeft"?-1:0;
+    if (!offset) return;
+    event.preventDefault();
+    const next=tabs[(tabs.indexOf(tab)+offset+tabs.length)%tabs.length];
+    selectTab(next);
+    next.focus();
+  });
+}
+selectTab(tabs[0]);
+setupTools();
+for (const button of document.querySelectorAll("[data-order-mode]"))
+  button.addEventListener("click",()=>{
+    orderMode = button.dataset.orderMode;
+    for (const option of document.querySelectorAll("[data-order-mode]"))
+      option.setAttribute("aria-pressed",option === button);
+    updateToolRows();
+  });
+for (const button of document.querySelectorAll("[data-theme]"))
+  button.addEventListener("click",()=>{
+    if (ready) changeExtras({customPalette:button.dataset.theme==="custom",lightTheme:button.dataset.theme==="light"});
+  });
+for (const button of document.querySelectorAll("[data-palette]"))
+  button.addEventListener("click",()=>{
+    if (!ready) return;
+    for (const [index,key] of paletteFields.entries())
+      pending[key] = form.elements[key].value = palettes[button.dataset.palette][index];
+    changeExtras({customPalette:true,lightTheme:false});
+  });
+form.addEventListener("input",event=>{
+  const input=event.target;
+  if (!input.name || !ready) return;
+  pending[input.name]=read(input);
+  rerender();
+  schedule(input.type==="range" || input.type==="color" ? 180 : 0);
+});
+form.addEventListener("submit",event=>event.preventDefault());
+function togglePreview() {
+  if (!ready) return;
+  expanded=!expanded;
+  previewMode.setAttribute("aria-pressed",expanded);
+  previewMode.textContent=expanded?"Свернуть":"Развернуть";
+  rerender();
+}
+previewMode.addEventListener("click",togglePreview);
+capsule.addEventListener("click",togglePreview);
+previewKind.addEventListener("change",()=>{ if (ready) rerender(); });
+window.addEventListener("focus",()=>Object.keys(pending).length?save():load());
+setInterval(()=>{if(ready)rerender();},1000);
+void load();
+</script>
+</body>
+</html>
