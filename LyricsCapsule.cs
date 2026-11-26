@@ -10,6 +10,12 @@ namespace Island;
 
 internal sealed class LyricsCapsule : Window
 {
+    private readonly SeasonDecoration seasonDecoration = new() { IsHitTestVisible = false, DrawGarlandOnSurface = false };
+    private readonly SeasonDecoration.EdgeGarland edgeGarland = new() { IsHitTestVisible = false };
+    private readonly Grid capsuleRoot;
+    private double garlandBleed;
+    private readonly Grid contents = new();
+    private IslandSettings? decorationSettings;
     private const double LineHeight = 18;
     private const double PreviewHeight = 17;
     private const double PreviewOpacity = .65;
@@ -78,7 +84,7 @@ internal sealed class LyricsCapsule : Window
     private double fadeFrom;
     private double fadeTo;
     private Action? fadeCompleted;
-    private (ScreenRectangle Source, ScreenRectangle Area)? attachment;
+    private (ScreenRectangle Source, ScreenRectangle Area, bool CenterInArea)? attachment;
     private ScreenPoint? pausedAt;
     private ScreenPoint flightStart;
     private ScreenPoint flightEnd;
@@ -163,7 +169,6 @@ internal sealed class LyricsCapsule : Window
         textRows = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         textRows.Children.Add(line);
         textRows.Children.Add(nextLine);
-        var contents = new Grid();
         contents.Children.Add(textRows);
         contents.Children.Add(risingLine);
         wordGlow = new Border
@@ -179,11 +184,13 @@ internal sealed class LyricsCapsule : Window
         };
         contents.Children.Add(wordGlow);
         // The font's visible glyphs sit below the middle of its line box.
-        surface = new Border { Padding = new Thickness(14, 4, 14, 8), Child = contents, ClipToBounds = true,
-            RenderTransform = surfaceScale, RenderTransformOrigin = new Point(.5, .5) };
+        contents.Margin = new Thickness(14, 4, 14, 8);
+        surface = new Border { Child = new Grid { Children = { seasonDecoration, contents } }, ClipToBounds = true };
         surface.Background = lyricFill;
         surface.SizeChanged += (_, _) => RefreshWordEdge();
-        Content = surface;
+        capsuleRoot = new Grid { Children = { edgeGarland, surface }, RenderTransform = surfaceScale,
+            RenderTransformOrigin = new Point(.5, .5) };
+        Content = capsuleRoot;
         SourceInitialized += (_, _) =>
         {
             handle = new WindowInteropHelper(this).Handle;
@@ -202,12 +209,13 @@ internal sealed class LyricsCapsule : Window
         SizeChanged += (_, _) =>
         {
             if (attachment is { } placement)
-                Position(placement.Source, placement.Area);
+                Position(placement.Source, placement.Area, placement.CenterInArea);
         };
     }
 
     public void UpdateRenderMode()
     {
+        SetReducedDecorationMotion(island.FullscreenEffectsReduced);
         // These small layered windows use the same renderer on the desktop and in games.
         IslandMotion.ApplyRenderMode(handle, software: true);
         RefreshAfterglow();
@@ -225,15 +233,28 @@ internal sealed class LyricsCapsule : Window
         bool previewChanged = nextLineEnabled != showPreview;
         nextLineEnabled = showPreview;
         double edgeSpace = wordGlowEnabled ? WordEdgeSpace : 0;
-        MaxHeight = LineHeight * 2 + 12 + edgeSpace + (nextLineEnabled ? PreviewHeight : 0);
-        surface.Padding = new Thickness(14, 4, 14, 8 + edgeSpace);
+        var profile = settings.ActiveSeasonProfile;
+        bool hasGarland = settings.SeasonalStyle == "winter" && profile.GarlandEnabled && profile.GarlandBrightness > 0;
+        double previousBleed = garlandBleed;
+        garlandBleed = hasGarland ? SeasonDecoration.EdgeGarland.Bleed : 0;
+        MinWidth = 116 + 2 * garlandBleed;
+        if (double.IsFinite(MaxWidth))
+            MaxWidth += 2 * (garlandBleed - previousBleed);
+        MaxHeight = LineHeight * 2 + 12 + edgeSpace + (nextLineEnabled ? PreviewHeight : 0) + 2 * garlandBleed;
+        surface.Margin = new Thickness(garlandBleed);
+        contents.Margin = new Thickness(14, 4, 14, 8 + edgeSpace);
         IslandMotion.SetSpeed(this, settings.Animate ? settings.AnimationSpeed : 0);
-        surface.Background = glassEnabled ? glassFill : lyricFill;
         RefreshAfterglow();
         Topmost = settings.AlwaysOnTop || island.MinecraftOverlayActive;
         Opacity = settings.IslandOpacity / 100d;
         wordEdgeRadius = 9 * settings.CornerRoundness / 100d;
         surface.CornerRadius = new CornerRadius(wordGlowEnabled ? 0 : 15 * settings.CornerRoundness / 100d);
+        seasonDecoration.Radius = 15 * settings.CornerRoundness / 100d;
+        edgeGarland.Apply(profile, hasGarland, wordGlowEnabled ? wordEdgeRadius : surface.CornerRadius.TopLeft, AttachedBottomInset);
+        SetGarlandMotion(settings, island.FullscreenEffectsReduced);
+        decorationSettings = settings;
+        seasonDecoration.Apply(settings, island.MotionFrames, island.FullscreenEffectsReduced);
+        surface.Background = seasonDecoration.TintBackground(glassEnabled ? glassFill : lyricFill);
         if (wordStyleChanged && wipeTarget is not null)
         {
             StopFlight();
@@ -245,7 +266,7 @@ internal sealed class LyricsCapsule : Window
         if (IslandMotion.Duration(this, 1) == TimeSpan.Zero)
         {
             if (flightDuration > TimeSpan.Zero && moving)
-                DesktopPlacement.Move(handle, flightEnd);
+                MoveCapsule(flightEnd);
             StopFlight();
             FinishWipe();
             if (hiding)
@@ -255,15 +276,19 @@ internal sealed class LyricsCapsule : Window
         }
     }
 
-    public void ShowLine(string text, ScreenRectangle source, ScreenRectangle area)
+    public void ShowLine(string text, ScreenRectangle source, ScreenRectangle area, bool centerInArea = false)
     {
         Present(text, area);
-        Position(source, area);
+        Position(source, area, centerInArea);
     }
 
     public void ShowAttached(string text, ScreenRectangle area)
     {
         puppetAttached = true;
+        if (decorationSettings is { } settings)
+            edgeGarland.Apply(settings.ActiveSeasonProfile, garlandBleed > 0,
+                wordGlowEnabled ? wordEdgeRadius : surface.CornerRadius.TopLeft, AttachedBottomInset);
+        seasonDecoration.SetParticlesVisible(false);
         Present(text, area);
         StopFade();
         attachedFillMask.Drawing = new DrawingGroup
@@ -271,15 +296,20 @@ internal sealed class LyricsCapsule : Window
             ClipGeometry = attachedFillClip,
             Children = [attachedStrands, attachedSeal]
         };
-        surface.Opacity = 0;
+        capsuleRoot.Opacity = 0;
         textRows.Opacity = 0;
     }
 
+    internal void SetAttachmentDraggable(bool enabled) =>
+        DesktopPlacement.ConfigureToolWindow(handle, clickThrough: !enabled);
+
     public void PlaceAttached(ScreenPoint position, double formation, double textOpacity, bool fromAbove, double inletX = .5)
     {
-        if (!DesktopPlacement.TryGetBounds(handle, out var bounds) || bounds.Left != position.X || bounds.Top != position.Y)
-            DesktopPlacement.Move(handle, position);
-        surface.Opacity = formation > 0 ? 1 : 0;
+        if (!TryGetBounds(out var bounds) || bounds.Left != position.X || bounds.Top != position.Y)
+            MoveCapsule(position);
+        capsuleRoot.Opacity = formation > 0 ? 1 : 0;
+        edgeGarland.SetFormation(formation);
+        seasonDecoration.SetParticlesVisible(formation >= LyricRegrowth.Settled);
         if (formation is > 0 and < LyricRegrowth.Settled && surface.ActualWidth > 0 && surface.ActualHeight > 0)
         {
             var full = surface.RenderSize;
@@ -304,6 +334,21 @@ internal sealed class LyricsCapsule : Window
     }
 
     internal double AttachedBottomInset => wordGlowEnabled || puppetAttached ? WordEdgeSpace : 0;
+
+    internal void SetReducedDecorationMotion(bool reduced)
+    {
+        if (decorationSettings is { } settings)
+        {
+            seasonDecoration.SetMotion(settings, reduced);
+            SetGarlandMotion(settings, reduced);
+        }
+    }
+
+    private void SetGarlandMotion(IslandSettings settings, bool reduced) =>
+        edgeGarland.SetMotion(island.MotionFrames, settings.Animate && !reduced &&
+            SystemParameters.ClientAreaAnimation ? settings.AnimationSpeed : 0);
+
+    internal void ReactToBass(double accent) => seasonDecoration.ReactToBass(accent);
 
     public void SetAttachedMusicEdge(double impact)
     {
@@ -387,7 +432,7 @@ internal sealed class LyricsCapsule : Window
     private void UpdatePreviewLayout(string text)
     {
         ShowPreview(PreviewText);
-        SetSurfaceSize(MeasureContent(text, MaxWidth));
+        SetSurfaceSize(MeasureContent(text, MaxWidth - 2 * garlandBleed));
     }
 
     private void ShowPreview(string? text)
@@ -405,13 +450,13 @@ internal sealed class LyricsCapsule : Window
         {
             var (width, height, scale) = MeasureAtCursor(text, area, cursor.Point);
             Present(text, area, scale);
-            DesktopPlacement.Move(handle, FindOpenPosition(area, width, height, occupied, nearCursor));
+            MoveCapsule(FindOpenPosition(area, width, height, occupied, nearCursor));
             return;
         }
 
         Present(text, area);
         if (TryGetBounds(out var own))
-            DesktopPlacement.Move(handle, FindOpenPosition(area, own.Width, own.Height, occupied));
+            MoveCapsule(FindOpenPosition(area, own.Width, own.Height, occupied));
     }
 
     public void Reuse(string text, ScreenRectangle area, List<ScreenRectangle> occupied,
@@ -425,7 +470,7 @@ internal sealed class LyricsCapsule : Window
         }
 
         var dpi = VisualTreeHelper.GetDpi(this);
-        var measured = MeasureContent(text, MaxWidth);
+        var measured = MeasureContent(text, MaxWidth - 2 * garlandBleed);
         int width = (int)Math.Ceiling(measured.Width * dpi.DpiScaleX);
         int height = (int)Math.Ceiling(measured.Height * dpi.DpiScaleY);
         if (nearCursor is { } cursor)
@@ -433,7 +478,7 @@ internal sealed class LyricsCapsule : Window
             var measurement = MeasureAtCursor(text, area, cursor.Point);
             width = measurement.Width;
             height = measurement.Height;
-            MaxWidth = MaxWidthFor(area, measurement.Scale);
+                MaxWidth = MaxWidthFor(area, measurement.Scale) + 2 * garlandBleed;
         }
         occupied.Add(own);
         var target = FindOpenPosition(area, width, height, occupied, nearCursor);
@@ -445,7 +490,7 @@ internal sealed class LyricsCapsule : Window
             lineTransition.Show(text, immediate: true);
             UpdatePreviewLayout(text);
             UpdateLayout();
-            DesktopPlacement.Move(handle, target);
+            MoveCapsule(target);
             return;
         }
 
@@ -463,7 +508,7 @@ internal sealed class LyricsCapsule : Window
         StopPreviewRetirement();
         moving = moves;
         flightSizeFrom = surface.RenderSize;
-        flightSizeTo = MeasureContent(text, MaxWidth);
+        flightSizeTo = MeasureContent(text, MaxWidth - 2 * garlandBleed);
         double sizeChange = Math.Max(Math.Abs(flightSizeTo.Width - flightSizeFrom.Width),
             Math.Abs(flightSizeTo.Height - flightSizeFrom.Height));
         var resizeDuration = IslandMotion.Duration(this, 335 + sizeChange * .9);
@@ -515,11 +560,11 @@ internal sealed class LyricsCapsule : Window
         pausedAt = null;
         if (!IsVisible)
         {
-            surface.Opacity = 0;
+            capsuleRoot.Opacity = 0;
             Show();
         }
         FinishWipe();
-        DesktopPlacement.Move(handle, position);
+        MoveCapsule(position);
         hiding = false;
         AnimateSurface(1, IslandMotion.Duration(this, 265));
     }
@@ -706,7 +751,7 @@ internal sealed class LyricsCapsule : Window
         double depth = Math.Round(((lit ? wordGlow.Opacity * 3.5 : 0) * (1 - attachedMusicEdge) +
             WordEdgeSpace * attachedMusicEdge) * 2) / 2;
         double span = depth > 0 ? (lit ? wordGlow.Width + 12 : 36) : 0;
-        double center = lit ? wordGlowCenter + surface.Padding.Left : size.Width / 2;
+        double center = lit ? wordGlowCenter + contents.Margin.Left : size.Width / 2;
         double x = span > 0 ? Math.Clamp(Math.Round(center * 2) / 2,
             radius, size.Width - radius) : 0;
         var shape = (size, radius, x, span, depth);
@@ -808,7 +853,7 @@ internal sealed class LyricsCapsule : Window
                     surface.Height * dpi.DpiScaleY, eased));
             if (position != flightPosition)
             {
-                DesktopPlacement.Move(handle, position);
+                MoveCapsule(position);
                 flightPosition = position;
             }
         }
@@ -954,7 +999,7 @@ internal sealed class LyricsCapsule : Window
         if (wipeTarget is not null && previewFadeDuration == TimeSpan.Zero)
         {
             ShowPreview(PreviewText);
-            SetSurfaceSize(wipeNext == PreviewText ? flightSizeTo : MeasureContent(wipeTarget, MaxWidth));
+            SetSurfaceSize(wipeNext == PreviewText ? flightSizeTo : MeasureContent(wipeTarget, MaxWidth - 2 * garlandBleed));
         }
         wipeTarget = null;
         wipeNext = null;
@@ -975,7 +1020,29 @@ internal sealed class LyricsCapsule : Window
         surface.Height = size.Height;
     }
 
-    public bool TryGetBounds(out ScreenRectangle bounds) => DesktopPlacement.TryGetBounds(handle, out bounds);
+    private (int X, int Y) GarlandPadding()
+    {
+        var dpi = VisualTreeHelper.GetDpi(this);
+        return ((int)Math.Round(garlandBleed * dpi.DpiScaleX), (int)Math.Round(garlandBleed * dpi.DpiScaleY));
+    }
+
+    public bool TryGetBounds(out ScreenRectangle bounds)
+    {
+        if (!DesktopPlacement.TryGetBounds(handle, out bounds))
+            return false;
+        var (x, y) = GarlandPadding();
+        bounds.Left += x;
+        bounds.Right -= x;
+        bounds.Top += y;
+        bounds.Bottom -= y;
+        return true;
+    }
+
+    private void MoveCapsule(ScreenPoint position)
+    {
+        var (x, y) = GarlandPadding();
+        DesktopPlacement.Move(handle, new ScreenPoint(position.X - x, position.Y - y));
+    }
 
     public void Dismiss(bool animate = false)
     {
@@ -1008,8 +1075,8 @@ internal sealed class LyricsCapsule : Window
         });
     }
 
-    private static double MaxWidthFor(ScreenRectangle area, double scale) =>
-        Math.Clamp((area.Width - 12) / scale, 116, 460);
+    private double MaxWidthFor(ScreenRectangle area, double scale) =>
+        Math.Clamp((area.Width - 12) / scale - 2 * garlandBleed, 116, 460);
 
     private (int Width, int Height, double Scale) MeasureAtCursor(string text, ScreenRectangle area, ScreenPoint cursor)
     {
@@ -1020,8 +1087,8 @@ internal sealed class LyricsCapsule : Window
 
     private Size MeasureContent(string text, double maxWidth)
     {
-        double horizontalPadding = surface.Padding.Left + surface.Padding.Right;
-        double verticalPadding = surface.Padding.Top + surface.Padding.Bottom;
+        double horizontalPadding = contents.Margin.Left + contents.Margin.Right;
+        double verticalPadding = contents.Margin.Top + contents.Margin.Bottom;
         var measure = new TextBlock
         {
             Text = text,
@@ -1033,7 +1100,8 @@ internal sealed class LyricsCapsule : Window
             TextWrapping = line.TextWrapping,
             TextTrimming = line.TextTrimming
         };
-        measure.Measure(new Size(maxWidth - horizontalPadding, MaxHeight - verticalPadding));
+        double contentHeight = MaxHeight - 2 * garlandBleed;
+        measure.Measure(new Size(maxWidth - horizontalPadding, contentHeight - verticalPadding));
         double previewWidth = 0;
         double previewHeight = 0;
         if (PreviewText is { Length: > 0 } preview)
@@ -1044,21 +1112,21 @@ internal sealed class LyricsCapsule : Window
             previewHeight = PreviewHeight;
         }
         double width = Math.Clamp(Math.Ceiling(Math.Max(measure.DesiredSize.Width, previewWidth)) + horizontalPadding + 1,
-            MinWidth, maxWidth);
-        double height = Math.Min(Math.Ceiling(measure.DesiredSize.Height) + verticalPadding + previewHeight, MaxHeight);
+            116, maxWidth);
+        double height = Math.Min(Math.Ceiling(measure.DesiredSize.Height) + verticalPadding + previewHeight, contentHeight);
         return new Size(width, height);
     }
 
     private void Present(string text, ScreenRectangle area, double? targetScale = null)
     {
-        double availableWidth = MaxWidthFor(area, targetScale ?? VisualTreeHelper.GetDpi(this).DpiScaleX);
+        double availableWidth = MaxWidthFor(area, targetScale ?? VisualTreeHelper.GetDpi(this).DpiScaleX) + 2 * garlandBleed;
         bool areaChanged = MaxWidth != availableWidth;
         MaxWidth = availableWidth;
         if (!IsVisible)
         {
             lineTransition.Show(text, immediate: true);
             UpdatePreviewLayout(text);
-            surface.Opacity = 0;
+            capsuleRoot.Opacity = 0;
             Show();
             UpdateLayout();
             AnimateSurface(1, IslandMotion.Duration(this, 280));
@@ -1093,15 +1161,15 @@ internal sealed class LyricsCapsule : Window
     private void AnimateSurface(double opacity, TimeSpan duration, Action? completed = null)
     {
         StopFade();
-        if (duration == TimeSpan.Zero || surface.Opacity == opacity)
+        if (duration == TimeSpan.Zero || capsuleRoot.Opacity == opacity)
         {
-            surface.Opacity = opacity;
+            capsuleRoot.Opacity = opacity;
             completed?.Invoke();
             return;
         }
 
         fadeDuration = TimeSpan.FromMilliseconds(Math.Max(310, duration.TotalMilliseconds));
-        fadeFrom = surface.Opacity;
+        fadeFrom = capsuleRoot.Opacity;
         fadeTo = opacity;
         fadeCompleted = completed;
         island.MotionFrames.Subscribe(AdvanceFade);
@@ -1118,7 +1186,7 @@ internal sealed class LyricsCapsule : Window
         }
         lastFadeFrame = now;
         double progress = fadeElapsed / fadeDuration;
-        surface.Opacity = fadeFrom + (fadeTo - fadeFrom) * IslandMotion.SmoothStep(progress);
+        capsuleRoot.Opacity = fadeFrom + (fadeTo - fadeFrom) * IslandMotion.SmoothStep(progress);
         if (progress < 1)
             return;
         var completed = fadeCompleted;
@@ -1205,16 +1273,19 @@ internal sealed class LyricsCapsule : Window
         return best;
     }
 
-    public void Position(ScreenRectangle source, ScreenRectangle area)
+    public void Position(ScreenRectangle source, ScreenRectangle area, bool centerInArea = false)
     {
-        attachment = (source, area);
-        if (!IsVisible || !DesktopPlacement.TryGetBounds(handle, out var own))
+        attachment = (source, area, centerInArea);
+        if (!IsVisible || !TryGetBounds(out var own))
             return;
         int y = source.Bottom + 7;
         if (y + own.Height > area.Bottom - 5)
             y = source.Top - own.Height - 7;
-        var point = area.KeepInside(new ScreenPoint(source.Left + (source.Width - own.Width) / 2, y), own);
+        var preferred = centerInArea
+            ? new ScreenPoint(area.Left + (area.Width - own.Width) / 2, area.Top + (area.Height - own.Height) / 2)
+            : new ScreenPoint(source.Left + (source.Width - own.Width) / 2, y);
+        var point = area.KeepInside(preferred, own);
         if (point.X != own.Left || point.Y != own.Top)
-            DesktopPlacement.Move(handle, point);
+            MoveCapsule(point);
     }
 }

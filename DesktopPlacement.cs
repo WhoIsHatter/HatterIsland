@@ -34,6 +34,9 @@ internal static class DesktopPlacement
     private const int Transparent = 0x00000020;
     private const int NoActivate = 0x08000000;
     private const uint FrameChanged = 0x0020;
+    private const uint HotkeyNoRepeat = 0x4000;
+    internal const int PanelHotkeyId = 1;
+    internal const int PuppetPlacementResetHotkeyId = 2;
     private static (IntPtr Window, uint Owner, bool Optimize)? lastFullscreenApp;
     private static (IntPtr Window, uint Owner, bool Minecraft)? lastMinecraftApp;
 
@@ -185,8 +188,19 @@ internal static class DesktopPlacement
 
     public static bool SetPanelHotkey(IntPtr window, bool enabled)
     {
-        UnregisterHotKey(window, 1);
-        return !enabled || RegisterHotKey(window, 1, 0x4001, 0x20);
+        UnregisterHotKey(window, PanelHotkeyId);
+        const uint alt = 0x0001;
+        const uint space = 0x20;
+        return !enabled || RegisterHotKey(window, PanelHotkeyId, HotkeyNoRepeat | alt, space);
+    }
+
+    public static void SetPuppetPlacementResetHotkey(IntPtr window, bool enabled)
+    {
+        UnregisterHotKey(window, PuppetPlacementResetHotkeyId);
+        const uint altControlShift = 0x0001 | 0x0002 | 0x0004;
+        const uint digitFive = 0x35;
+        if (enabled)
+            RegisterHotKey(window, PuppetPlacementResetHotkeyId, HotkeyNoRepeat | altControlShift, digitFive);
     }
 
     public static string? FindKnownDownloads()
@@ -206,7 +220,7 @@ internal static class DesktopPlacement
     public static void ConfigureToolWindow(IntPtr window, bool clickThrough = false, bool activate = false)
     {
         int current = GetWindowLong(window, ExtendedStyle);
-        int style = (current & ~(AppWindow | NoActivate)) | ToolWindow;
+        int style = (current & ~(AppWindow | NoActivate | Transparent)) | ToolWindow;
         if (!activate)
             style |= NoActivate;
         if (clickThrough)
@@ -233,6 +247,8 @@ internal static class DesktopPlacement
 
     public static bool IsDragButtonDown() =>
         GetAsyncKeyState(GetSystemMetrics(23) == 0 ? 1 : 2) < 0;
+
+    public static bool IsShiftDown() => GetAsyncKeyState(0x10) < 0;
 
     public static bool TryGetPointer(out ScreenPoint point) => GetCursorPos(out point);
 

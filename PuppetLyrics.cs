@@ -1,5 +1,7 @@
 using System.Diagnostics;
 using System.Windows;
+using System.Windows.Automation.Peers;
+using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 
@@ -27,10 +29,12 @@ internal sealed class PuppetLyrics : Window
         public (Arm Natural, ScreenRectangle Area, int Width, int Height)? PlacementKey;
         public Arm? PlannedArm;
         public Rect[]? BlockedBy;
+        public ScreenPoint? PreferredCenter;
+        public bool CanDrag;
     }
 
     internal readonly record struct Arm(Point Root, Point Bend1, Point Bend2, Point Tip, int Direction,
-        double TipRadius = 1.8, double PulseAt = 0, double PulseStrength = 0);
+        double TipRadius = 1.8, double PulseAt = 0, double PulseStrength = 0, double RootOffset = .5);
     internal readonly record struct Attachment(double Root, double Drift, double Reach, double Bend, bool PreferAbove)
     {
         public static Attachment Randomized()
@@ -62,6 +66,8 @@ internal sealed class PuppetLyrics : Window
     private TimeSpan? finalLyricEnd;
     private bool playing;
     private ScreenRectangle source, area;
+    private ScreenRectangle? gameZone;
+    private bool followingHover;
     private IntPtr handle;
     private ScreenRectangle viewport;
     private ScreenRectangle viewportArea;
@@ -75,8 +81,17 @@ internal sealed class PuppetLyrics : Window
     private bool updating;
     private bool closed;
     private double scale = 1;
+    private ScreenPoint? preferredCenter;
+    private Slot? dragTarget;
+    private Slot? dragging;
+    private ScreenPoint dragStart;
+    private Vector dragOffset;
+    private bool dragMoved;
 
     public bool HasTimeline => cueSheet.Count > 0;
+
+    // The arm overlay has no accessible controls. Lyric text lives in separate windows.
+    protected override AutomationPeer? OnCreateAutomationPeer() => null;
 
     public PuppetLyrics(MainWindow island, IslandSettings settings, Func<TimeSpan> playbackPosition)
     {
@@ -109,7 +124,8 @@ internal sealed class PuppetLyrics : Window
             beatStarted = 0;
         IslandMotion.SetSpeed(this, settings.Animate ? settings.AnimationSpeed : 0);
         SetTopmost(settings.AlwaysOnTop || island.MinecraftOverlayActive);
-        surface.Fill = (Brush)island.Resources["IslandFill"];
+        surface.Fill = (SolidColorBrush)island.Resources["IslandFill"];
+        surface.IslandGradient = island.IslandSurfaceFill as LinearGradientBrush;
         surface.InvalidateVisual();
         Opacity = settings.IslandOpacity / 100d;
         foreach (var slot in slots)
@@ -129,15 +145,35 @@ internal sealed class PuppetLyrics : Window
             slot.Box.Topmost = topmost;
     }
 
-    public void Reposition(ScreenRectangle bounds, ScreenRectangle workArea)
+    public void SetReducedDecorationMotion(bool reduced)
     {
-        if (source.Equals(bounds) && area.Equals(workArea))
+        foreach (var slot in slots)
+            slot.Box.SetReducedDecorationMotion(reduced);
+    }
+
+    public void SetIslandOcclusion(ScreenRectangle bounds, double radius) =>
+        surface.SetOcclusion(bounds, radius);
+
+    public void Reposition(ScreenRectangle bounds, ScreenRectangle workArea, ScreenRectangle? zone, bool hoverMorph,
+        double monitorScale)
+    {
+        bool preservePlacement = followingHover || hoverMorph;
+        followingHover = hoverMorph;
+        bool zoneChanged = !Nullable.Equals(gameZone, zone);
+        bool displayChanged = !area.Equals(workArea) || scale != monitorScale;
+        if (source.Equals(bounds) && !displayChanged && !zoneChanged)
             return;
+        if (zoneChanged)
+        {
+            StopDrag();
+            foreach (var slot in slots)
+                slot.PlacementKey = null;
+        }
         source = bounds;
         area = workArea;
-        scale = DesktopPlacement.GetMonitorScale(new ScreenPoint(source.Left + source.Width / 2,
-            source.Top + source.Height / 2), 1);
-        Render();
+        gameZone = zone;
+        scale = monitorScale;
+        Render(IslandMotion.Duration(this, 1) > TimeSpan.Zero, preservePlacement && !displayChanged && !zoneChanged);
     }
 
     public void Update(LyricsLookup.Track currentTrack, ToolLookups.SongLine? line,
@@ -280,6 +316,9 @@ internal sealed class PuppetLyrics : Window
     {
         if (closed || !playing || slots.Count == 0 || IsLyricFinished || IslandMotion.Duration(this, 1) == TimeSpan.Zero)
             return;
+        if (pulse.Accent > 0)
+            foreach (var slot in slots)
+                slot.Box.ReactToBass(pulse.Accent);
         rhythmTarget = Math.Clamp(pulse.Bass * .72 + pulse.Impact * .28, 0, 1);
         if (settings.PuppetBeatPulse && pulse.Accent >= .32 && Age(beatStarted) >= PulseDuration + .12)
         {
@@ -336,16 +375,106 @@ internal sealed class PuppetLyrics : Window
         var end = MainWindow.LyricEnd(cue, lines);
         box.SetKaraokeCue(cue, end);
         box.SetNextLine(MainWindow.NextLyric(cue, lines));
-        box.ShowAttached(cue.Text, area);
+        box.ShowAttached(cue.Text, gameZone ?? area);
         var attachment = FindAttachment(box);
         recentAttachments.Enqueue(attachment);
         if (recentAttachments.Count > 3)
             recentAttachments.Dequeue();
         double formationShare = DefaultFormationShare * 100 / settings.PuppetFormationSpeed;
-        slots.Add(new Slot(cue, box, attachment, 1 - formationShare)
+        var slot = new Slot(cue, box, attachment, 1 - formationShare)
         {
-            PaintUntil = (end ?? cue.Time) + TimeSpan.FromSeconds(1)
-        });
+            PaintUntil = (end ?? cue.Time) + TimeSpan.FromSeconds(1),
+            PreferredCenter = NewCapsuleCenter(attachment)
+        };
+        box.PreviewMouseLeftButtonDown += (_, e) => BeginDrag(slot, e);
+        slots.Add(slot);
+    }
+
+    public void UpdateDragTarget()
+    {
+        if (dragging is not null)
+            return;
+        Slot? target = null;
+        if (slots.Count > 0 && DesktopPlacement.IsShiftDown() && DesktopPlacement.TryGetPointer(out var pointer))
+            target = slots.LastOrDefault(slot => slot.CanDrag && slot.Box.TryGetBounds(out var bounds) &&
+                bounds.Contains(pointer));
+        if (target == dragTarget)
+            return;
+        dragTarget?.Box.SetAttachmentDraggable(false);
+        dragTarget = target;
+        dragTarget?.Box.SetAttachmentDraggable(true);
+    }
+
+    private void BeginDrag(Slot slot, MouseButtonEventArgs e)
+    {
+        if (dragging is not null || slot != dragTarget || !slot.CanDrag || !DesktopPlacement.IsShiftDown() ||
+            !DesktopPlacement.TryGetPointer(out dragStart) || !slot.Box.TryGetBounds(out var bounds))
+            return;
+        e.Handled = true;
+        dragging = slot;
+        dragMoved = false;
+        dragOffset = new Vector(bounds.Left + bounds.Width / 2d - dragStart.X,
+            bounds.Top + bounds.Height / 2d - dragStart.Y);
+        island.MotionFrames.Subscribe(AdvanceDrag);
+    }
+
+    private void AdvanceDrag(TimeSpan _)
+    {
+        if (dragging is not { } slot)
+            return;
+        if (!slot.CanDrag || !slots.Contains(slot))
+        {
+            StopDrag();
+            return;
+        }
+        if (DesktopPlacement.TryGetPointer(out var pointer) && (dragMoved || pointer != dragStart))
+        {
+            dragMoved = true;
+            var center = KeepCenterInWorkArea(pointer.X + (int)Math.Round(dragOffset.X),
+                pointer.Y + (int)Math.Round(dragOffset.Y));
+            if (slot.PreferredCenter != center)
+            {
+                slot.PreferredCenter = preferredCenter = center;
+                Render();
+            }
+        }
+        if (!DesktopPlacement.IsDragButtonDown())
+            StopDrag();
+    }
+
+    private ScreenPoint KeepCenterInWorkArea(int x, int y) =>
+        new(Math.Clamp(x, area.Left, area.Right - 1), Math.Clamp(y, area.Top, area.Bottom - 1));
+
+    private ScreenPoint? NewCapsuleCenter(Attachment attachment) =>
+        preferredCenter is { } center && area.Contains(center)
+            ? KeepCenterInWorkArea(center.X + (int)Math.Round(attachment.Drift * scale * .48),
+                center.Y + (int)Math.Round((attachment.Reach - 196) * scale * .52))
+            : null;
+
+    private ScreenPoint? PlacementCenter(Attachment attachment, ScreenPoint? desktopCenter)
+    {
+        if (gameZone is not { } zone)
+            return desktopCenter;
+        double vertical = (attachment.Reach - 119) / 155;
+        return new ScreenPoint(zone.Left + (int)Math.Round(zone.Width * attachment.Root),
+            zone.Top + (int)Math.Round(zone.Height * (.10 + vertical * .80)));
+    }
+
+    private void StopDrag()
+    {
+        if (dragging is not null)
+            island.MotionFrames.Unsubscribe(AdvanceDrag);
+        dragging = null;
+        dragTarget?.Box.SetAttachmentDraggable(false);
+        dragTarget = null;
+    }
+
+    public void ResetPlacement()
+    {
+        StopDrag();
+        preferredCenter = null;
+        foreach (var slot in slots.Where(slot => slot.Progress == 0))
+            slot.PreferredCenter = null;
     }
 
     private static void UpdateCue(Slot slot, ToolLookups.SongLine cue, IReadOnlyList<ToolLookups.SongLine> lines)
@@ -369,7 +498,8 @@ internal sealed class PuppetLyrics : Window
         {
             if (slot.Box.TryGetBounds(out var previous))
             {
-                var arm = slot.PlannedArm ?? LayOutArm(source, area, previous, slot.Attachment, scale);
+                var arm = slot.PlannedArm ?? LayOutArm(source, area, previous, slot.Attachment, scale,
+                    PlacementCenter(slot.Attachment, slot.PreferredCenter));
                 occupied.Add(BoxBounds(arm, previous));
                 roots.Add(arm);
             }
@@ -380,7 +510,7 @@ internal sealed class PuppetLyrics : Window
         double rootSpacing = Math.Clamp(source.Width * .15, 13 * scale, 42 * scale);
         return Enumerable.Range(0, 36).Select(_ => Attachment.Randomized()).MinBy(attachment =>
         {
-            var arm = LayOutArm(source, area, size, attachment, scale);
+            var arm = LayOutArm(source, area, size, attachment, scale, PlacementCenter(attachment, NewCapsuleCenter(attachment)));
             Rect candidate = BoxBounds(arm, size);
             double overlap = occupied.Sum(other =>
             {
@@ -515,6 +645,7 @@ internal sealed class PuppetLyrics : Window
 
     private void Clear()
     {
+        StopDrag();
         StopAnimation();
         foreach (var slot in slots)
             slot.Box.Dismiss();
@@ -548,13 +679,14 @@ internal sealed class PuppetLyrics : Window
 
     private void Render() => Render(IslandMotion.Duration(this, 1) > TimeSpan.Zero);
 
-    private void Render(bool motion)
+    private void Render(bool motion, bool preservePlacement = false)
     {
-        if (closed || source.Width <= 0 || area.Width <= 0)
+        if (closed || source.Width <= 0 || area.Width <= 0 || (slots.Count == 0 && !IsVisible))
             return;
         var arms = new List<Arm>(slots.Count);
         var reserved = new List<Rect>(slots.Count + 1) { new(source.Left, source.Top, source.Width, source.Height) };
-        reserved.Add(AimZone(area, scale));
+        if (gameZone is null)
+            reserved.Add(AimZone(area, scale));
         var shown = new List<Rect>(reserved);
         double gap = Math.Ceiling(8 * scale);
         double beatAge = motion ? Age(beatStarted) : double.PositiveInfinity;
@@ -569,6 +701,9 @@ internal sealed class PuppetLyrics : Window
             double progress = StemGrowth(slot.Progress, slot.FormationStart);
             if (progress <= 0)
             {
+                slot.CanDrag = false;
+                if (slot == dragTarget)
+                    StopDrag();
                 if (slot.Retiring)
                 {
                     slot.Box.Dismiss();
@@ -578,16 +713,22 @@ internal sealed class PuppetLyrics : Window
                     slot.Box.PlaceAttached(new ScreenPoint(box.Left, box.Top), 0, 0, fromAbove: true);
                 continue;
             }
-            var natural = LayOutArm(source, area, box, slot.Attachment, scale);
+            var center = PlacementCenter(slot.Attachment, slot.PreferredCenter);
+            var natural = LayOutArm(source, area, box, slot.Attachment, scale, center);
             var key = (natural, area, box.Width, box.Height);
             bool placementChanged = slot.PlannedArm is { } plan
                 ? !Fits(BoxBounds(plan, box), reserved, gap)
                 : slot.BlockedBy is null || !slot.BlockedBy.SequenceEqual(reserved);
             if (slot.PlacementKey is not { } previousKey || !previousKey.Equals(key) || placementChanged)
             {
+                bool keepTip = preservePlacement && dragging != slot && !placementChanged &&
+                    slot.PlannedArm is { } existing &&
+                    (existing.Direction > 0 ? existing.Tip.Y >= source.Bottom : existing.Tip.Y <= source.Top);
                 slot.PlacementKey = key;
-                slot.PlannedArm = PlanArm(natural, box, reserved, gap);
-                if (slot.PlannedArm is null)
+                slot.PlannedArm = keepTip && slot.PlannedArm is { } attached
+                    ? ReanchorArm(attached, source, scale)
+                    : PlanArm(natural, box, reserved, gap);
+                if (slot.PlannedArm is null && gameZone is null)
                 {
                     double room = natural.Direction > 0 ? source.Top - area.Top - box.Height
                         : area.Bottom - source.Bottom - box.Height;
@@ -597,11 +738,17 @@ internal sealed class PuppetLyrics : Window
                         {
                             PreferAbove = natural.Direction > 0,
                             Reach = Math.Min(slot.Attachment.Reach, room / scale)
-                        }, scale);
+                        }, scale, center, preferAttachmentSide: true);
                         slot.PlannedArm = PlanArm(alternate, box, reserved, gap);
                     }
                 }
                 slot.BlockedBy = slot.PlannedArm is null ? reserved.ToArray() : null;
+            }
+            if (gameZone is not null && slot.PlannedArm is null)
+            {
+                slot.CanDrag = false;
+                slot.Box.PlaceAttached(new ScreenPoint(box.Left, box.Top), 0, 0, fromAbove: true);
+                continue;
             }
             var full = slot.PlannedArm ?? natural;
             if (slot.PlannedArm is not null)
@@ -638,6 +785,7 @@ internal sealed class PuppetLyrics : Window
 
             double text = ((slot.DetachedPosition ?? position) - slot.Cue.Time).TotalMilliseconds;
             double textOpacity = motion ? IslandMotion.SmoothStep(text / 240) : text >= 0 ? 1 : 0;
+            slot.CanDrag = gameZone is null && formation >= LyricRegrowth.Settled && textOpacity > 0;
             slot.Box.PlaceAttached(new ScreenPoint((int)placement.X, (int)placement.Y),
                 formation, textOpacity, fromAbove, inletX);
             double impact = !slot.Retiring && SameCue(activeCue, slot.Cue) && formation >= .98 &&
@@ -680,19 +828,22 @@ internal sealed class PuppetLyrics : Window
     private Arm? PlanArm(Arm preferred, ScreenRectangle box, IReadOnlyList<Rect> occupied, double gap)
     {
         var preferredBox = BoxBounds(preferred, box);
-        int top = preferred.Direction > 0 ? Math.Max(area.Top, source.Bottom) : area.Top;
-        int bottom = preferred.Direction > 0 ? area.Bottom : Math.Min(area.Bottom, source.Top);
+        var space = gameZone ?? area;
+        int top = gameZone is not null || preferred.Direction < 0 ? space.Top : Math.Max(space.Top, source.Bottom);
+        int bottom = gameZone is not null || preferred.Direction > 0 ? space.Bottom : Math.Min(space.Bottom, source.Top);
         if (bottom <= top)
             return null;
-        var workspace = new Rect(area.Left, top, area.Width, bottom - top);
-        var target = FindClearPlacement(preferredBox, workspace, occupied, gap, PlacementShift * scale);
+        var workspace = new Rect(space.Left, top, space.Width, bottom - top);
+        double maxShift = gameZone is not null ? double.PositiveInfinity : PlacementShift * scale;
+        var target = FindClearPlacement(preferredBox, workspace, occupied, gap, maxShift);
         if (target is not { } placement)
             return null;
         if (placement == preferredBox)
             return preferred;
         var tip = new Point(placement.X + box.Width / 2d,
             placement.Y + (preferred.Direction > 0 ? 2 * scale : box.Height - 6 * scale));
-        return preferred with { Tip = tip, Bend2 = preferred.Bend2 + (tip - preferred.Tip) * .82 };
+        return ReanchorArm(preferred with { Tip = tip, Bend2 = preferred.Bend2 + (tip - preferred.Tip) * .82 },
+            source, scale);
     }
 
     internal static Rect? FindClearPlacement(Rect preferred, Rect workspace, IReadOnlyList<Rect> occupied,
@@ -793,30 +944,42 @@ internal sealed class PuppetLyrics : Window
         return new Rect(origin.X, origin.Y, box.Width, box.Height);
     }
 
-    internal static Arm LayOutArm(ScreenRectangle source, ScreenRectangle area, ScreenRectangle box, Attachment attachment, double scale)
+    internal static Arm LayOutArm(ScreenRectangle source, ScreenRectangle area, ScreenRectangle box,
+        Attachment attachment, double scale, ScreenPoint? preferredCenter = null, bool preferAttachmentSide = false)
     {
+        if (preferredCenter is { } point && !area.Contains(point))
+            preferredCenter = null;
         double runway = attachment.Reach * scale;
         double below = area.Bottom - source.Bottom - box.Height;
         double above = source.Top - area.Top - box.Height;
-        double preferred = attachment.PreferAbove ? above : below;
-        double opposite = attachment.PreferAbove ? below : above;
-        bool usePreferred = preferred >= runway || preferred >= opposite;
-        int direction = usePreferred == attachment.PreferAbove ? -1 : 1;
+        bool preferAbove = preferredCenter is { } center && !preferAttachmentSide
+            ? center.Y < source.Top + source.Height / 2d : attachment.PreferAbove;
+        double preferred = preferAbove ? above : below;
+        double opposite = preferAbove ? below : above;
+        double requiredSpace = preferredCenter is null ? runway : 6 * scale;
+        bool usePreferred = preferred >= requiredSpace || preferred >= opposite;
+        int direction = usePreferred == preferAbove ? -1 : 1;
         double space = direction > 0 ? below : above;
-        double length = Math.Clamp(space - 6 * scale, 0, runway);
+        double available = Math.Max(0, space - 6 * scale);
         double rootX = source.Left + source.Width * attachment.Root;
         double rootY = direction > 0 ? source.Bottom - 3 * scale : source.Top + 3 * scale;
         double halfBox = box.Width / 2d;
         double minX = area.Left + Math.Min(halfBox, 14 * scale);
         double maxX = area.Right - Math.Min(halfBox, 14 * scale);
-        double targetX = Math.Clamp(rootX + attachment.Drift * scale, minX, Math.Max(minX, maxX));
+        double targetX = Math.Clamp(preferredCenter?.X ?? rootX + attachment.Drift * scale, minX, Math.Max(minX, maxX));
+        double length = Math.Min(available, runway);
+        if (preferredCenter is { } target)
+        {
+            double tipAtCenter = target.Y + (direction > 0 ? 2 * scale : box.Height - 6 * scale) - box.Height / 2d;
+            length = Math.Clamp((tipAtCenter - rootY) * direction - 3 * scale, 0, available);
+        }
         double tipY = rootY + direction * (length + 3 * scale);
         // S-shaped spine grows out perpendicular to the island and meets the lyric box from its edge.
         double sweep = Math.CopySign(Math.Min(attachment.Bend * scale, Math.Abs(targetX - rootX) * .65), targetX - rootX);
         return new Arm(new Point(rootX, rootY),
             new Point(rootX - sweep, rootY + direction * length * .43),
             new Point(targetX + sweep, tipY - direction * length * .37),
-            new Point(targetX, tipY), direction);
+            new Point(targetX, tipY), direction, RootOffset: attachment.Root);
     }
 
     internal static Arm Extend(Arm arm, double amount)
@@ -826,7 +989,20 @@ internal sealed class PuppetLyrics : Window
         var middle = Lerp(arm.Bend1, arm.Bend2, amount);
         var last = Lerp(arm.Bend2, arm.Tip, amount);
         var bend = Lerp(first, middle, amount);
-        return new Arm(arm.Root, first, bend, Lerp(bend, Lerp(middle, last, amount), amount), arm.Direction);
+        return arm with { Bend1 = first, Bend2 = bend, Tip = Lerp(bend, Lerp(middle, last, amount), amount) };
+    }
+
+    internal static Arm ReanchorArm(Arm arm, ScreenRectangle source, double scale)
+    {
+        double x = source.Left + source.Width * arm.RootOffset;
+        double y = arm.Direction > 0 ? source.Bottom - 3 * scale : source.Top + 3 * scale;
+        double length = Math.Max(0, (arm.Tip.Y - y) * arm.Direction);
+        return arm with
+        {
+            Root = new Point(x, y),
+            Bend1 = new Point(arm.Bend1.X + x - arm.Root.X, y + arm.Direction * length * .43),
+            Bend2 = new Point(arm.Bend2.X, arm.Tip.Y - arm.Direction * length * .37)
+        };
     }
 
     private sealed class ArmSurface : FrameworkElement
@@ -834,17 +1010,57 @@ internal sealed class PuppetLyrics : Window
         private IReadOnlyList<Arm> arms = [];
         private ScreenRectangle origin;
         private Color pulseTint;
+        private ScreenRectangle islandBounds;
+        private double islandRadius;
 
-        public Brush Fill { get; set; } = Brushes.Black;
+        public SolidColorBrush Fill { get; set; } = Brushes.Black;
+        public LinearGradientBrush? IslandGradient { get; set; }
 
         public void Display(IReadOnlyList<Arm> next, ScreenRectangle bounds, Color tint = default)
         {
-            if (origin.Equals(bounds) && pulseTint == tint && arms.SequenceEqual(next))
+            bool moved = !origin.Equals(bounds);
+            if (!moved && pulseTint == tint && arms.SequenceEqual(next))
                 return;
+            bool wasEmpty = arms.Count == 0;
             arms = next;
             origin = bounds;
             pulseTint = tint;
+            if (moved || wasEmpty)
+                UpdateOcclusion();
             InvalidateVisual();
+        }
+
+        public void SetOcclusion(ScreenRectangle bounds, double radius)
+        {
+            if (islandBounds.Equals(bounds) && islandRadius == radius)
+                return;
+            islandBounds = bounds;
+            islandRadius = radius;
+            UpdateOcclusion();
+        }
+
+        protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
+        {
+            base.OnDpiChanged(oldDpi, newDpi);
+            UpdateOcclusion();
+        }
+
+        private void UpdateOcclusion()
+        {
+            if (arms.Count == 0 || origin.Width <= 0 || origin.Height <= 0 ||
+                islandBounds.Width <= 0 || islandBounds.Height <= 0)
+                return;
+            var dpi = VisualTreeHelper.GetDpi(this);
+            var viewport = new Rect(0, 0, origin.Width / dpi.DpiScaleX, origin.Height / dpi.DpiScaleY);
+            var box = new Rect((islandBounds.Left - origin.Left) / dpi.DpiScaleX,
+                (islandBounds.Top - origin.Top) / dpi.DpiScaleY, islandBounds.Width / dpi.DpiScaleX,
+                islandBounds.Height / dpi.DpiScaleY);
+            double radiusX = Math.Min(islandRadius / dpi.DpiScaleX, box.Width / 2);
+            double radiusY = Math.Min(islandRadius / dpi.DpiScaleY, box.Height / 2);
+            var mask = new CombinedGeometry(GeometryCombineMode.Exclude, new RectangleGeometry(viewport),
+                new RectangleGeometry(box, radiusX, radiusY));
+            mask.Freeze();
+            Clip = mask;
         }
 
         protected override void OnRender(DrawingContext drawing)
@@ -868,10 +1084,40 @@ internal sealed class PuppetLyrics : Window
                     path.QuadraticBezierTo(tip + new Vector(0, arm.Direction * 3), tip - narrow, true, true);
                     path.BezierTo(bend2 - narrow * 1.75, bend1 - wide * .82, root - wide, true, true);
                 }
-                drawing.DrawGeometry(Fill, null, shape);
+                drawing.DrawGeometry(ArmFill(root, tip, arm.RootOffset), null, shape);
                 if (arm.PulseStrength > .025)
                     DrawPulse(drawing, root, bend1, bend2, tip, arm.PulseAt, arm.PulseStrength, pulseTint);
             }
+        }
+
+        private Brush ArmFill(Point root, Point tip, double offset)
+        {
+            var direction = tip - root;
+            double distance = direction.Length;
+            if (IslandGradient is not { } gradient || distance < .01)
+                return Fill;
+
+            var stops = gradient.GradientStops;
+            Color color = stops[0].Color;
+            for (int index = 1; index < stops.Count; index++)
+            {
+                var from = stops[index - 1];
+                var to = stops[index];
+                color = to.Color;
+                if (offset > to.Offset)
+                    continue;
+                double fraction = Math.Clamp((offset - from.Offset) / (to.Offset - from.Offset), 0, 1);
+                byte Mix(byte start, byte end) => (byte)Math.Round(start + (end - start) * fraction);
+                color = Color.FromRgb(Mix(from.Color.R, to.Color.R), Mix(from.Color.G, to.Color.G),
+                    Mix(from.Color.B, to.Color.B));
+                break;
+            }
+            // Let a short, just-growing arm retain the shell color as it emerges.
+            double fadeLength = Math.Clamp(distance * .55, 28, 80);
+            return new LinearGradientBrush(color, Fill.Color, root, root + direction * (fadeLength / distance))
+            {
+                MappingMode = BrushMappingMode.Absolute
+            };
         }
 
         private static void DrawPulse(DrawingContext drawing, Point root, Point left, Point right, Point tip,

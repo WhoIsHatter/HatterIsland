@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Automation.Peers;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
@@ -33,6 +34,9 @@ internal sealed class SnapGridWindow : Window
     private readonly GridSurface surface = new();
     private IntPtr handle;
     private ScreenRectangle? displayedArea;
+
+    // The drag grid is a visual overlay on the main island window.
+    protected override AutomationPeer? OnCreateAutomationPeer() => null;
 
     public SnapGridWindow(bool topmost)
     {

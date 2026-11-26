@@ -41,9 +41,9 @@ public partial class MainWindow : Window
 
     private readonly DispatcherTimer clockTimer = new() { Interval = TimeSpan.FromMilliseconds(250) };
     private readonly DispatcherTimer mediaTimer = new() { Interval = TimeSpan.FromMilliseconds(1000) };
-    private readonly DispatcherTimer karaokeTimer = new(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(32) };
+    private readonly DispatcherTimer karaokeTimer = new(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(32) };
     private readonly DispatcherTimer hoverTimer = new(DispatcherPriority.Normal);
-    private readonly DispatcherTimer hoverPoll = new(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(45) };
+    private readonly DispatcherTimer hoverPoll = new(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(24) };
     private readonly Rectangle[] bars;
     private IslandSettings settings = IslandSettings.Load();
     private GlobalSystemMediaTransportControlsSessionManager? mediaManager;
@@ -58,7 +58,7 @@ public partial class MainWindow : Window
     private long lastMusicAccent;
     private double lastAccentStrength;
     private long artworkVersion;
-    private Color? trackTint;
+    private (Color Primary, Color Secondary)? coverColors;
     private string mediaAlbum = "";
     private IntPtr windowHandle;
     private ScreenPoint anchor;
@@ -83,6 +83,7 @@ public partial class MainWindow : Window
     private bool renderingMovement;
     internal MotionFrameClock MotionFrames { get; } = new();
     internal bool FullscreenEffectsReduced { get; private set; }
+    private bool fullscreenForeground;
     private IntPtr minecraftForeground;
     internal bool MinecraftOverlayActive => settings.MinecraftOverlay && minecraftForeground != IntPtr.Zero;
     private bool docking;
@@ -106,7 +107,6 @@ public partial class MainWindow : Window
     private TimeSpan lyricsPosition;
     private LyricsCapsule? floatingLyrics;
     private PuppetLyrics? puppetLyrics;
-    private DispatcherOperation? puppetPlacementUpdate;
     private readonly Queue<LyricsCapsule> scatteredLyrics = new();
     private LyricsLookup.Track? scatterTrack;
     private ScreenRectangle scatterArea;
@@ -135,11 +135,16 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        MusicWaves.GarlandShareChanged += CapsuleDecoration.SetGarlandContourShare;
         musicBeat.Changed += pulse =>
         {
             musicPulse = pulse;
             if (pulse.Accent > 0)
             {
+                CapsuleDecoration.ReactToBass(pulse.Accent);
+                floatingLyrics?.ReactToBass(pulse.Accent);
+                foreach (var capsule in scatteredLyrics)
+                    capsule.ReactToBass(pulse.Accent);
                 lastMusicAccent = Stopwatch.GetTimestamp();
                 lastAccentStrength = pulse.Accent;
                 if (settings.ContourSparks)
@@ -148,9 +153,9 @@ public partial class MainWindow : Window
             ApplyMusicPulse();
             puppetLyrics?.ReactToMusic(pulse);
         };
-        compactKaraoke = new(CompactLyric, () => trackTint);
-        inlineKaraoke = new(InlineLyric, () => trackTint);
-        nightKaraoke = new(NightLyric, () => trackTint);
+        compactKaraoke = new(CompactLyric, () => LyricTrackTint);
+        inlineKaraoke = new(InlineLyric, () => LyricTrackTint);
+        nightKaraoke = new(NightLyric, () => LyricTrackTint);
         compactLyricsTransition = new(CompactLyric, () => OnInlineLyricChanged(compactKaraoke, whenExpanded: false));
         inlineLyricsTransition = new(InlineLyric, () => OnInlineLyricChanged(inlineKaraoke, whenExpanded: true));
         nightLyricsTransition = new(NightLyric, OnNightLyricChanged);
@@ -171,7 +176,11 @@ public partial class MainWindow : Window
         mediaTimer.Tick += async (_, _) => await UpdateMediaAsync();
         karaokeTimer.Tick += (_, _) => UpdateLyricsViews();
         hoverTimer.Tick += (_, _) => CommitHover();
-        hoverPoll.Tick += (_, _) => CheckHover();
+        hoverPoll.Tick += (_, _) =>
+        {
+            CheckHover();
+            puppetLyrics?.UpdateDragTarget();
+        };
         SourceInitialized += (_, _) =>
         {
             var helper = new WindowInteropHelper(this);
@@ -182,6 +191,7 @@ public partial class MainWindow : Window
             DesktopPlacement.AddClipboardFormatListener(windowHandle);
             if (!DesktopPlacement.SetPanelHotkey(windowHandle, tools.State.Hotkey))
                 tools.Update(tools.State with { Hotkey = false });
+            DesktopPlacement.SetPuppetPlacementResetHotkey(windowHandle, true);
         };
         DpiChanged += (_, _) => Dispatcher.BeginInvoke(() =>
         {
@@ -264,6 +274,10 @@ public partial class MainWindow : Window
         }
         IslandPalette.Apply(Resources, settings);
         IslandPalette.Apply(SettingsMenu.Resources, settings);
+        CapsuleDecoration.Apply(settings, MotionFrames, FullscreenEffectsReduced);
+        PlayerWinterTree.Visibility = VisibleWhen(settings.SeasonalStyle == "winter" &&
+            settings.ActiveSeasonProfile.WinterTreeEnabled);
+        CapsuleSkin.Background = CapsuleDecoration.TintBackground((Brush)Resources["IslandFill"]);
         UpdatePlayerPalette(TimeSpan.Zero);
         MusicWaves.Opacity = Character.Opacity = settings.IslandOpacity / 100d;
         Capsule.Opacity = Mix(settings.IslandOpacity, settings.PanelOpacity, currentShape.Tools) / 100d;
@@ -372,8 +386,19 @@ public partial class MainWindow : Window
                 if (count != tools.ClipboardHistory.Count || previous != tools.ClipboardHistory.FirstOrDefault())
                     NotifyTool("Скопировано");
             });
-        if (message == 0x0312 && wParam == new IntPtr(1))
-            Dispatcher.BeginInvoke(() => ShowTools(focusSearch: true));
+        if (message == 0x0312)
+        {
+            if (wParam == new IntPtr(DesktopPlacement.PanelHotkeyId))
+                Dispatcher.BeginInvoke(() => ShowTools(focusSearch: true));
+            else if (wParam == new IntPtr(DesktopPlacement.PuppetPlacementResetHotkeyId))
+                Dispatcher.BeginInvoke(() =>
+                {
+                    if (settings.LyricsDisplay != "puppet")
+                        return;
+                    puppetLyrics?.ResetPlacement();
+                    NotifyTool("Расположение строк сброшено");
+                });
+        }
         return IntPtr.Zero;
     }
 
@@ -404,7 +429,13 @@ public partial class MainWindow : Window
             return;
 
         hoverTarget = hover;
-        hoverTimer.Interval = TimeSpan.FromMilliseconds(hover ? settings.HoverDelay : settings.CollapseDelay);
+        int delay = hover ? settings.HoverDelay : settings.CollapseDelay;
+        if (delay == 0)
+        {
+            CommitHover();
+            return;
+        }
+        hoverTimer.Interval = TimeSpan.FromMilliseconds(delay);
         hoverTimer.Start();
     }
 
@@ -645,7 +676,7 @@ public partial class MainWindow : Window
         Compact.IsHitTestVisible = currentShape.Open < 0.32;
         Expanded.IsHitTestVisible = !toolsOpen && currentShape.Open > 0.72;
         UpdateDecorations();
-        PositionFloatingLyrics(deferPuppet: true);
+        PositionFloatingLyrics();
     }
 
     private static double Mix(double start, double end, double fraction) => start + (end - start) * fraction;
@@ -653,13 +684,19 @@ public partial class MainWindow : Window
     private void UpdateFullscreenEffects()
     {
         UpdateMinecraftOverlay();
-        bool reduceEffects = settings.OptimizeFullscreen &&
-            (DesktopPlacement.ShouldOptimizeFullscreenForeground(anchor) ?? FullscreenEffectsReduced);
+        bool wasFullscreen = fullscreenForeground;
+        fullscreenForeground = (settings.OptimizeFullscreen || settings.GameLyricsZoneEnabled) &&
+            (DesktopPlacement.ShouldOptimizeFullscreenForeground(anchor) ?? fullscreenForeground);
+        if (wasFullscreen != fullscreenForeground && settings.GameLyricsZoneEnabled)
+            UpdateLyricsViews();
+        bool reduceEffects = settings.OptimizeFullscreen && fullscreenForeground;
         if (reduceEffects == FullscreenEffectsReduced)
             return;
         FullscreenEffectsReduced = reduceEffects;
+        CapsuleDecoration.SetMotion(settings, reduceEffects);
         IslandMotion.ApplyRenderMode(windowHandle, reduceEffects);
         floatingLyrics?.UpdateRenderMode();
+        puppetLyrics?.SetReducedDecorationMotion(reduceEffects);
         foreach (var capsule in scatteredLyrics)
             capsule.UpdateRenderMode();
         ApplyShadow();
@@ -668,6 +705,19 @@ public partial class MainWindow : Window
         UpdateWave();
         UpdateMusicContour();
         lastDragCursor = null;
+    }
+
+    private ScreenRectangle? GameLyricArea(ScreenRectangle area)
+    {
+        if (!settings.GameLyricsZoneEnabled || !fullscreenForeground)
+            return null;
+        return new ScreenRectangle
+        {
+            Left = area.Left + (int)Math.Round(area.Width * settings.GameZoneX / 100d),
+            Top = area.Top + (int)Math.Round(area.Height * settings.GameZoneY / 100d),
+            Right = area.Left + (int)Math.Round(area.Width * (settings.GameZoneX + settings.GameZoneWidth) / 100d),
+            Bottom = area.Top + (int)Math.Round(area.Height * (settings.GameZoneY + settings.GameZoneHeight) / 100d)
+        };
     }
 
     private void UpdateMinecraftOverlay()
@@ -694,7 +744,7 @@ public partial class MainWindow : Window
         CapsuleSkin.Effect = settings.ShowShadow && !FullscreenEffectsReduced ? IslandShadow : null;
 
     private void ConfigureWaves(bool motion) => MusicWaves.Configure(motion && settings.ShowWaves && !FullscreenEffectsReduced,
-        settings.AnimationSpeed, settings.WaveHeight, (Brush)Resources["IslandFill"], (Brush)Resources["IslandWave"]);
+        settings.AnimationSpeed, settings.WaveHeight, CapsuleSkin.Background, (Brush)Resources["IslandWave"], MusicColors);
 
     private void UpdateMusicContour()
     {
@@ -707,9 +757,14 @@ public partial class MainWindow : Window
         MusicWaves.SetContourStyle(settings.ContourTwoTone, settings.ContourBreath);
         bool lyricBeat = settings.LyricsDisplay == "puppet" ||
             settings.LyricsBeatEntrance && settings.LyricsDisplay == "scatter" && settings.LyricsScatterPlacement == "cursor";
+        var season = settings.ActiveSeasonProfile;
+        MusicWaves.SetGarland(settings.SeasonalStyle == "winter" && season.GarlandEnabled
+            ? season.GarlandBrightness / 100d : 0, season.GarlandSpacing);
+        bool seasonBeat = settings.SeasonalStyle != "none" && season.SeasonParticleBass &&
+            season.SeasonParticleDensity > 0 && season.SeasonParticleOpacity > 0;
         musicBeat.SetActive(!closed && playing && settings.ShowMedia && animate &&
             (settings.LyricsDisplay == "puppet" || !FullscreenEffectsReduced &&
-                ((show && (settings.MusicGlowBass || settings.ContourBreath || settings.ContourSparks)) || lyricBeat)));
+                ((show && (settings.MusicGlowBass || settings.ContourBreath || settings.ContourSparks)) || lyricBeat || seasonBeat)));
         if (!playing)
             lastMusicAccent = 0;
         UpdateTrackFinale();
@@ -1078,9 +1133,8 @@ public partial class MainWindow : Window
         AnimateArtwork(PlayerArt, 0, 1, swap ? 12 : 0, 0, duration);
         if (!keepContourTint)
         {
-            var colors = CoverPalette.GetColors(artwork);
-            trackTint = colors?.Primary;
-            MusicWaves.SetContourColors(colors, FullscreenEffectsReduced ? TimeSpan.Zero : IslandMotion.Duration(this, 500));
+            coverColors = CoverPalette.GetColors(artwork);
+            MusicWaves.SetContourColors(MusicColors, FullscreenEffectsReduced ? TimeSpan.Zero : IslandMotion.Duration(this, 500));
             if (swap)
                 MusicWaves.StartCoverSweep();
         }
@@ -1090,7 +1144,8 @@ public partial class MainWindow : Window
 
     private void UpdatePlayerPalette(TimeSpan duration)
     {
-        var colors = IslandPalette.PlayerColors(Resources, PlayerCover.ImageSource is not null ? trackTint : null);
+        var accent = SeasonalMusicColors?.Primary ?? (PlayerCover.ImageSource is not null ? coverColors?.Primary : null);
+        var colors = IslandPalette.PlayerColors(Resources, accent);
         SetPlayerColor("PlayerAccent", colors.Accent, duration);
         SetPlayerColor("PlayerAccentInk", colors.AccentInk, TimeSpan.Zero);
         SetPlayerColor("PlayerSecondary", colors.Secondary, duration);
@@ -1229,8 +1284,12 @@ public partial class MainWindow : Window
 
     private bool NightModeActive => settings.MusicNightMode && settings.ShowMedia && hasTrack;
 
-    internal Color? LyricTrackTint => trackTint;
-    internal Color LyricAfterglowColor => trackTint ?? ((SolidColorBrush)Resources["IslandWave"]).Color;
+    private (Color Primary, Color Secondary)? SeasonalMusicColors =>
+        settings.ActiveSeasonProfile.SeasonMusicColors ? CapsuleDecoration.MusicColors : null;
+    private (Color Primary, Color Secondary)? MusicColors => SeasonalMusicColors ?? coverColors;
+    internal Color? LyricTrackTint => MusicColors?.Primary;
+    internal Color LyricAfterglowColor => LyricTrackTint ?? ((SolidColorBrush)Resources["IslandWave"]).Color;
+    internal Brush IslandSurfaceFill => CapsuleSkin.Background;
 
     private void UpdateCompactMedia()
     {
@@ -1428,7 +1487,7 @@ public partial class MainWindow : Window
         if (start.Width > 0)
             bounds.Union(new Rect(start.Left, start.Top, start.Width, start.Height));
         // Leave room for the shadow, music wave and character below the capsule.
-        bounds.Inflate(24, 24);
+        bounds.Inflate(30, 30);
         if (keepOrigin)
             bounds.Union(new Point(-SurfaceOffset.X, -SurfaceOffset.Y));
         SetSurfaceBounds(Math.Ceiling(bounds.Width), Math.Ceiling(bounds.Height), -bounds.X, -bounds.Y);
@@ -1564,7 +1623,7 @@ public partial class MainWindow : Window
                 puppetLyrics = new PuppetLyrics(this, settings, () => LyricsPosition(PlaybackPosition()));
             if (puppetLyrics is { } puppet)
             {
-                puppet.Reposition(CurrentCapsuleBounds(), DesktopPlacement.GetNearestWorkArea(anchor));
+                RepositionPuppet(puppet);
                 if (CurrentLyricsTrack is { } puppetTrack)
                     puppet.Update(puppetTrack, line, lines ?? [], position, canFloat && playing, mediaPositionUpdated, mediaRate);
                 else if (!canFloat || !playing)
@@ -1593,7 +1652,8 @@ public partial class MainWindow : Window
             floatingLyrics.SetNextLine(NextLyric(line, lines));
         }
         floatingLyrics.UpdateKaraoke(position);
-        floatingLyrics.ShowLine(text, CurrentCapsuleBounds(), area);
+        var gameArea = GameLyricArea(area);
+        floatingLyrics.ShowLine(text, CurrentCapsuleBounds(), gameArea ?? area, centerInArea: gameArea is not null);
     }
 
     internal static string? NextLyric(ToolLookups.SongLine? line, IReadOnlyList<ToolLookups.SongLine>? lines) =>
@@ -1629,6 +1689,8 @@ public partial class MainWindow : Window
     private void UpdateScatteredLyrics(LyricsLookup.Track track, ToolLookups.SongLine? line, bool show)
     {
         var area = DesktopPlacement.GetNearestWorkArea(anchor);
+        var gameArea = GameLyricArea(area);
+        area = gameArea ?? area;
         if (scatterTrack != track || !scatterArea.Equals(area) ||
             (playing && show && lastScatteredLine is { } previousLine &&
                 lyricsPosition < previousLine.Time - TimeSpan.FromMilliseconds(650)))
@@ -1653,7 +1715,7 @@ public partial class MainWindow : Window
         var recycled = scatteredLyrics.Count == settings.LyricsCapsuleLifetime ? scatteredLyrics.Dequeue() : null;
 
         (ScreenPoint Point, int MaxDistance)? nearCursor = null;
-        if (settings.LyricsScatterPlacement == "cursor" && DesktopPlacement.TryGetPointer(out var pointer))
+        if (gameArea is null && settings.LyricsScatterPlacement == "cursor" && DesktopPlacement.TryGetPointer(out var pointer))
         {
             area = DesktopPlacement.GetNearestWorkArea(pointer);
             nearCursor = (pointer, settings.LyricsCursorDistance);
@@ -1745,6 +1807,9 @@ public partial class MainWindow : Window
 
     private ScreenRectangle CurrentCapsuleBounds() => CapsuleBounds(currentShape);
 
+    private double CapsuleRadiusInPixels() =>
+        currentShape.Radius * VisualTreeHelper.GetDpi(this).DpiScaleX * SizeFactor;
+
     private ScreenRectangle CapsuleBounds(CapsuleShape shape)
     {
         var dpi = VisualTreeHelper.GetDpi(this);
@@ -1756,23 +1821,25 @@ public partial class MainWindow : Window
             Bottom = top + Pixels(shape.Height, sy) };
     }
 
-    private void PositionFloatingLyrics(bool deferPuppet = false)
+    private void PositionFloatingLyrics()
     {
         if (floatingLyrics is { IsVisible: true } floating)
-            floating.Position(CurrentCapsuleBounds(), DesktopPlacement.GetNearestWorkArea(anchor));
-        if (puppetLyrics is null)
-            return;
-        if (deferPuppet)
         {
-            puppetPlacementUpdate ??= Dispatcher.BeginInvoke(DispatcherPriority.Input, (Action)(() =>
-            {
-                puppetPlacementUpdate = null;
-                if (!closed)
-                    puppetLyrics?.Reposition(CurrentCapsuleBounds(), DesktopPlacement.GetNearestWorkArea(anchor));
-            }));
+            var area = DesktopPlacement.GetNearestWorkArea(anchor);
+            var gameArea = GameLyricArea(area);
+            floating.Position(CurrentCapsuleBounds(), gameArea ?? area, centerInArea: gameArea is not null);
         }
-        else
-            puppetLyrics.Reposition(CurrentCapsuleBounds(), DesktopPlacement.GetNearestWorkArea(anchor));
+        if (puppetLyrics is { } puppet)
+            RepositionPuppet(puppet);
+    }
+
+    private void RepositionPuppet(PuppetLyrics puppet)
+    {
+        var area = DesktopPlacement.GetNearestWorkArea(anchor);
+        var bounds = CurrentCapsuleBounds();
+        puppet.SetIslandOcclusion(bounds, CapsuleRadiusInPixels());
+        puppet.Reposition(bounds, area, GameLyricArea(area), IsHoverTransition && currentShape.Open != morphTo.Open,
+            VisualTreeHelper.GetDpi(this).DpiScaleX);
     }
 
     internal (string Title, string Artist, TimeSpan Position)? CurrentSong()
@@ -2019,7 +2086,6 @@ public partial class MainWindow : Window
         clockTimer.Stop();
         mediaTimer.Stop();
         karaokeTimer.Stop();
-        puppetPlacementUpdate?.Abort();
         puppetLyrics?.Dismiss();
         if (mediaSession is not null)
         {
@@ -2034,6 +2100,7 @@ public partial class MainWindow : Window
         StopMovement();
         DesktopPlacement.RemoveClipboardFormatListener(windowHandle);
         DesktopPlacement.SetPanelHotkey(windowHandle, false);
+        DesktopPlacement.SetPuppetPlacementResetHotkey(windowHandle, false);
         downloadsWatcher?.Dispose();
         notifications.Dispose();
         lyrics.Dispose();

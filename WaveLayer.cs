@@ -16,6 +16,9 @@ public sealed class WaveLayer : FrameworkElement
     private double strength;
     private double contourStrength;
     private double contourDetail;
+    private double garlandBrightness;
+    private int garlandSpacing = 18;
+    private double garlandShare;
     private double baseAmplitude;
     private double speed;
     private bool enabled;
@@ -37,7 +40,6 @@ public sealed class WaveLayer : FrameworkElement
     private bool rendering;
     private Brush fill = Brushes.Black;
     private Color fallbackColor = Colors.PaleVioletRed;
-    private (Color Primary, Color Secondary)? trackColors;
     private (Color Primary, Color Secondary)? tintTarget;
     private readonly SolidColorBrush contourBrush = new(Colors.PaleVioletRed);
     private readonly SolidColorBrush accentBrush = new(Colors.LightPink);
@@ -49,6 +51,7 @@ public sealed class WaveLayer : FrameworkElement
     private readonly Pen sweepPen;
     private double ContourReveal => (double)GetValue(ContourRevealProperty);
     private bool DrawingContour => showContour || ContourReveal > 0;
+    internal event Action<double>? GarlandShareChanged;
 
     public WaveLayer()
     {
@@ -66,16 +69,24 @@ public sealed class WaveLayer : FrameworkElement
         LineJoin = PenLineJoin.Round, StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round
     };
 
-    internal void Configure(bool enabled, int speedPercent, int heightPercent, Brush surfaceBrush, Brush waveBrush)
+    internal void Configure(bool enabled, int speedPercent, int heightPercent, Brush surfaceBrush, Brush waveBrush,
+        (Color Primary, Color Secondary)? colors)
     {
         this.enabled = enabled;
         speed = speedPercent / 100d;
         baseAmplitude = Math.Clamp(heightPercent * .132, 3, 18);
-        fill = surfaceBrush;
+        if (surfaceBrush is LinearGradientBrush gradient)
+        {
+            var aligned = gradient.Clone();
+            aligned.MappingMode = BrushMappingMode.Absolute;
+            fill = aligned;
+        }
+        else
+            fill = surfaceBrush;
         outline = new Pen(waveBrush, 0.95);
         if (waveBrush is SolidColorBrush solid)
             fallbackColor = solid.Color;
-        SetContourColors(trackColors, TimeSpan.Zero);
+        SetContourColors(colors, TimeSpan.Zero);
         Refresh();
         InvalidateVisual();
     }
@@ -107,9 +118,18 @@ public sealed class WaveLayer : FrameworkElement
         InvalidateVisual();
     }
 
+    internal void SetGarland(double brightness, int spacing)
+    {
+        if (garlandBrightness == brightness && garlandSpacing == spacing)
+            return;
+        garlandBrightness = brightness;
+        garlandSpacing = spacing;
+        Refresh();
+        InvalidateVisual();
+    }
+
     internal void SetContourColors((Color Primary, Color Secondary)? colors, TimeSpan transition)
     {
-        trackColors = colors;
         var target = colors ?? (fallbackColor, CoverPalette.Highlight(fallbackColor));
         if (tintTarget == target)
             return;
@@ -203,6 +223,13 @@ public sealed class WaveLayer : FrameworkElement
 
     private void Refresh()
     {
+        double share = garlandBrightness > 0 ? Math.Clamp(ContourReveal * contourStrength, 0, 1) : 0;
+        if (share != garlandShare)
+        {
+            garlandShare = share;
+            GarlandShareChanged?.Invoke(share);
+        }
+
         bool active = DrawingContour ? animateContour && contourStrength > 0 : enabled && strength > 0;
         if (active == rendering)
             return;
@@ -271,7 +298,7 @@ public sealed class WaveLayer : FrameworkElement
             edge.LineTo(new Point(right, y - 2), false, false);
             edge.LineTo(new Point(left, y - 2), false, false);
         }
-        drawing.DrawGeometry(fill, outline, shape);
+        DrawSurface(drawing, shape, surface.Left, surface.Right, outline);
     }
 
     private void DrawContour(DrawingContext drawing, double amount)
@@ -316,6 +343,13 @@ public sealed class WaveLayer : FrameworkElement
         var ending = finale.Retreat > 0 ? new StreamGeometry() : null;
         var sparkPath = spark < 1 ? new StreamGeometry() : null;
         var sweepPath = sweep < 1 ? new StreamGeometry() : null;
+        int bulbCount = garlandBrightness > 0
+            ? Math.Clamp((int)Math.Round(2 * (surface.Width + surface.Height) / garlandSpacing), 6, 96) : 0;
+        var bulbs = bulbCount > 0 ? new List<(int Index, Point Hook, Point Lamp, double Stagger)>(bulbCount) : null;
+        int nextBulb = 0;
+        double previousTravel = 0;
+        Point previousVertex = default;
+        Vector previousNormal = default;
         using (var accent = highlights?.Open())
         using (var endingPath = ending?.Open())
         using (var sparkTrace = sparkPath?.Open())
@@ -339,6 +373,27 @@ public sealed class WaveLayer : FrameworkElement
                 double fraction = traveled / perimeter;
                 const double nearCover = .965;
                 bool visible = endingPath is null || CircleDistance(fraction, nearCover) < (1 - finale.Retreat) * .5;
+                if (bulbs is not null)
+                {
+                    for (; nextBulb < bulbCount; nextBulb++)
+                    {
+                        double stagger = Math.Sin(nextBulb * 2.399) * .10;
+                        double bulbFraction = (nextBulb + .5) / bulbCount;
+                        double bulbTravel = bulbFraction * perimeter;
+                        if (bulbTravel > traveled)
+                            break;
+                        if (endingPath is not null && CircleDistance(bulbFraction, nearCover) >= (1 - finale.Retreat) * .5)
+                            continue;
+                        double mix = (bulbTravel - previousTravel) / Math.Max(.001, traveled - previousTravel);
+                        var hook = previousVertex + (vertex - previousVertex) * mix;
+                        var outward = previousNormal + (normal - previousNormal) * mix;
+                        var lamp = hook + outward * (2.35 + stagger) + new Vector(stagger, .85);
+                        bulbs.Add((nextBulb, hook, lamp, stagger));
+                    }
+                    previousVertex = vertex;
+                    previousNormal = normal;
+                    previousTravel = traveled;
+                }
                 Trace(accent, vertex, visible && crestHeight > .50, ref highlighting);
                 Trace(endingPath, vertex, visible, ref showingEnding);
                 if (sparkTrace is not null)
@@ -386,7 +441,7 @@ public sealed class WaveLayer : FrameworkElement
         }
         double light = breath && fullEffects ? 1 - quiet * .76 : 1;
         drawing.PushOpacity(amount * light * (1 - finale.Calm * .54) * (1 - finale.Retreat));
-        drawing.DrawGeometry(fill, ending is null ? contourOutline : null, shape);
+        DrawSurface(drawing, shape, left + gap, right - gap, ending is null ? contourOutline : null);
         if (ending is not null)
             drawing.DrawGeometry(null, contourOutline, ending);
         if (highlights is not null)
@@ -400,6 +455,25 @@ public sealed class WaveLayer : FrameworkElement
         drawing.Pop();
         DrawSweep(drawing, sweepPath, sweepPen, amount * Math.Sin(sweep * Math.PI));
         DrawSweep(drawing, sparkPath, sparkPen, amount * sparkStrength * Math.Sin(spark * Math.PI));
+        if (bulbs is { Count: > 0 })
+        {
+            drawing.PushOpacity(amount * garlandBrightness * (1 - finale.Retreat));
+            foreach (var bulb in bulbs)
+                SeasonDecoration.DrawGarlandBulb(drawing, bulb.Index, bulb.Hook, bulb.Lamp, bulb.Stagger);
+            drawing.Pop();
+        }
+    }
+
+    private void DrawSurface(DrawingContext drawing, Geometry shape, double left, double right, Pen? stroke)
+    {
+        if (fill is LinearGradientBrush gradient)
+        {
+            if (gradient.StartPoint.X != left)
+                gradient.StartPoint = new Point(left, 0);
+            if (gradient.EndPoint.X != right)
+                gradient.EndPoint = new Point(right, 0);
+        }
+        drawing.DrawGeometry(fill, stroke, shape);
     }
 
     private static double SweepProgress(long started, long now, double duration) =>

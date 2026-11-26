@@ -3,6 +3,36 @@ using System.Text.Json;
 
 namespace Island;
 
+internal sealed record SeasonProfile
+{
+    public string PrimaryColor { get; init; } = "";
+    public string SecondaryColor { get; init; } = "";
+    public int FillIntensity { get; init; } = 100;
+    public bool SeasonMusicColors { get; init; }
+    public int SeasonParticleDensity { get; init; } = 7;
+    public int SeasonParticleSize { get; init; } = 100;
+    public int SeasonParticleSpeed { get; init; } = 100;
+    public int SeasonParticleOpacity { get; init; } = 60;
+    public bool SeasonParticleBass { get; init; } = true;
+    public bool GarlandEnabled { get; init; } = true;
+    public int GarlandBrightness { get; init; } = 72;
+    public int GarlandSpacing { get; init; } = 18;
+    public bool WinterTreeEnabled { get; init; } = true;
+
+    public SeasonProfile Normalize() => this with
+    {
+        PrimaryColor = IslandSettings.HexColor(PrimaryColor, ""),
+        SecondaryColor = IslandSettings.HexColor(SecondaryColor, ""),
+        FillIntensity = Math.Clamp(FillIntensity, 0, 200),
+        SeasonParticleDensity = Math.Clamp(SeasonParticleDensity, 0, 14),
+        SeasonParticleSize = Math.Clamp(SeasonParticleSize, 50, 180),
+        SeasonParticleSpeed = Math.Clamp(SeasonParticleSpeed, 35, 220),
+        SeasonParticleOpacity = Math.Clamp(SeasonParticleOpacity, 0, 100),
+        GarlandBrightness = Math.Clamp(GarlandBrightness, 0, 100),
+        GarlandSpacing = Math.Clamp(GarlandSpacing, 10, 36)
+    };
+}
+
 internal sealed record IslandSettings
 {
     private static readonly string SettingsPath = Path.Combine(
@@ -34,6 +64,19 @@ internal sealed record IslandSettings
     public bool AlwaysOnTop { get; init; } = true;
     public bool LightTheme { get; init; }
     public bool CustomPalette { get; init; }
+    public string SeasonalStyle { get; init; } = "none";
+    public bool SeasonMusicColors { get; init; }
+    public int SeasonParticleDensity { get; init; } = 7;
+    public int SeasonParticleSize { get; init; } = 100;
+    public int SeasonParticleSpeed { get; init; } = 100;
+    public int SeasonParticleOpacity { get; init; } = 60;
+    public bool SeasonParticleBass { get; init; } = true;
+    public Dictionary<string, SeasonProfile> SeasonProfiles { get; init; } = new();
+    public bool GameLyricsZoneEnabled { get; init; }
+    public int GameZoneX { get; init; } = 65;
+    public int GameZoneY { get; init; } = 58;
+    public int GameZoneWidth { get; init; } = 32;
+    public int GameZoneHeight { get; init; } = 35;
     public string SurfaceColor { get; init; } = "#101012";
     public string TextColor { get; init; } = "#F4F4F6";
     public string AccentColor { get; init; } = "#C5AEF6";
@@ -137,6 +180,17 @@ internal sealed record IslandSettings
         MenuDensity = MenuDensity is "compact" or "spacious" ? MenuDensity : "comfortable",
         PanelNavigation = PanelNavigation == "top" ? "top" : "sidebar",
         PanelStart = ToolIds.Contains(PanelStart) ? PanelStart : "search",
+        SeasonalStyle = IsSeason(SeasonalStyle) ? SeasonalStyle : "none",
+        SeasonProfiles = (SeasonProfiles ?? []).Where(entry => IsSeason(entry.Key) && entry.Value is not null)
+            .ToDictionary(entry => entry.Key, entry => entry.Value.Normalize()),
+        SeasonParticleDensity = Math.Clamp(SeasonParticleDensity, 0, 14),
+        SeasonParticleSize = Math.Clamp(SeasonParticleSize, 50, 180),
+        SeasonParticleSpeed = Math.Clamp(SeasonParticleSpeed, 35, 220),
+        SeasonParticleOpacity = Math.Clamp(SeasonParticleOpacity, 0, 100),
+        GameZoneX = Math.Clamp(GameZoneX, 0, 100 - Math.Clamp(GameZoneWidth, 18, 100)),
+        GameZoneY = Math.Clamp(GameZoneY, 0, 100 - Math.Clamp(GameZoneHeight, 15, 100)),
+        GameZoneWidth = Math.Clamp(GameZoneWidth, 18, 100),
+        GameZoneHeight = Math.Clamp(GameZoneHeight, 15, 100),
         SurfaceColor = HexColor(SurfaceColor, "#101012"),
         TextColor = HexColor(TextColor, "#F4F4F6"),
         AccentColor = HexColor(AccentColor, "#C5AEF6"),
@@ -146,7 +200,19 @@ internal sealed record IslandSettings
         ToolOrder = (ToolOrder ?? []).Where(ToolIds.Contains).Concat(ToolIds).Distinct().ToArray()
     };
 
-    private static string HexColor(string? color, string fallback) =>
+    private static bool IsSeason(string? style) => style is "summer" or "autumn" or "winter" or "spring";
+
+    internal SeasonProfile ActiveSeasonProfile => SeasonProfiles.GetValueOrDefault(SeasonalStyle) ?? new()
+    {
+        SeasonMusicColors = SeasonMusicColors,
+        SeasonParticleDensity = SeasonParticleDensity,
+        SeasonParticleSize = SeasonParticleSize,
+        SeasonParticleSpeed = SeasonParticleSpeed,
+        SeasonParticleOpacity = SeasonParticleOpacity,
+        SeasonParticleBass = SeasonParticleBass
+    };
+
+    internal static string HexColor(string? color, string fallback) =>
         color is { Length: 7 } && color[0] == '#' && color.Skip(1).All(Uri.IsHexDigit) ? color : fallback;
 
     public void Save()

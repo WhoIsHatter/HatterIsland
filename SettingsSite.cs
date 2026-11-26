@@ -24,7 +24,10 @@ internal sealed class SettingsSite : IDisposable
         string? LyricsScatterPlacement, int? LyricsCursorDistance, bool? OptimizeFullscreen, bool? MinecraftOverlay,
         bool? ShowMusicGlow, bool? MusicGlowBass, int? MusicGlowIntensity,
         bool? ContourBreath, bool? ContourTwoTone, bool? LyricsAfterglow, bool? MusicNightMode,
-        bool? ContourSparks, bool? TrackCoverMotion, bool? LyricsBeatEntrance, bool? TrackFinale)
+        bool? ContourSparks, bool? TrackCoverMotion, bool? LyricsBeatEntrance, bool? TrackFinale,
+        string? SeasonalStyle, bool? SeasonMusicColors, int? SeasonParticleDensity, int? SeasonParticleSize, int? SeasonParticleSpeed,
+        int? SeasonParticleOpacity, bool? SeasonParticleBass, bool? GameLyricsZoneEnabled, int? GameZoneX,
+        int? GameZoneY, int? GameZoneWidth, int? GameZoneHeight, Dictionary<string, SeasonProfile?>? SeasonProfiles)
     {
         public IslandSettings Merge(IslandSettings settings) => settings with
         {
@@ -36,6 +39,19 @@ internal sealed class SettingsSite : IDisposable
             AlwaysOnTop = AlwaysOnTop ?? settings.AlwaysOnTop,
             LightTheme = LightTheme ?? settings.LightTheme,
             CustomPalette = CustomPalette ?? settings.CustomPalette,
+            SeasonalStyle = SeasonalStyle ?? settings.SeasonalStyle,
+            SeasonMusicColors = SeasonMusicColors ?? settings.SeasonMusicColors,
+            SeasonParticleDensity = SeasonParticleDensity ?? settings.SeasonParticleDensity,
+            SeasonParticleSize = SeasonParticleSize ?? settings.SeasonParticleSize,
+            SeasonParticleSpeed = SeasonParticleSpeed ?? settings.SeasonParticleSpeed,
+            SeasonParticleOpacity = SeasonParticleOpacity ?? settings.SeasonParticleOpacity,
+            SeasonParticleBass = SeasonParticleBass ?? settings.SeasonParticleBass,
+            SeasonProfiles = MergeSeasonProfiles(settings.SeasonProfiles),
+            GameLyricsZoneEnabled = GameLyricsZoneEnabled ?? settings.GameLyricsZoneEnabled,
+            GameZoneX = GameZoneX ?? settings.GameZoneX,
+            GameZoneY = GameZoneY ?? settings.GameZoneY,
+            GameZoneWidth = GameZoneWidth ?? settings.GameZoneWidth,
+            GameZoneHeight = GameZoneHeight ?? settings.GameZoneHeight,
             SurfaceColor = SurfaceColor ?? settings.SurfaceColor,
             TextColor = TextColor ?? settings.TextColor,
             AccentColor = AccentColor ?? settings.AccentColor,
@@ -102,6 +118,21 @@ internal sealed class SettingsSite : IDisposable
             LyricsScatterPlacement = LyricsScatterPlacement ?? settings.LyricsScatterPlacement,
             LyricsCursorDistance = LyricsCursorDistance ?? settings.LyricsCursorDistance
         };
+
+        private Dictionary<string, SeasonProfile> MergeSeasonProfiles(Dictionary<string, SeasonProfile> current)
+        {
+            if (SeasonProfiles is null)
+                return current;
+            var profiles = new Dictionary<string, SeasonProfile>(current);
+            foreach (var (style, profile) in SeasonProfiles)
+            {
+                if (profile is null)
+                    profiles.Remove(style);
+                else
+                    profiles[style] = profile;
+            }
+            return profiles;
+        }
     }
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);

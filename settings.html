@@ -93,6 +93,43 @@ output { justify-self: end; align-self: center; text-align: right; padding: 2px 
 .theme-buttons{justify-content:flex-start;flex-wrap:wrap}
 .theme-buttons button{font-size:13px}
 .theme-buttons button[aria-pressed=true]{border-color:#9278b4;background:#3a2e4c}
+.season-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));gap:8px;padding:12px}
+.season-card{display:grid;gap:7px;justify-items:start;padding:9px;text-align:left}
+.season-card[aria-pressed=true]{border-color:var(--season-ink,#b8a6d3);background:#342a43}
+.season-sample{display:block;width:100%;height:28px;border-radius:9px;background-color:#0c0c10;border:1px solid #ffffff20}
+[data-season=summer]{--season-ink:#ffc363;--season-tail:#56d9ce;--season-mark:"☼"}
+[data-season=autumn]{--season-ink:#f4a05b;--season-tail:#d25d49;--season-mark:"❧"}
+[data-season=winter]{--season-ink:#b9e5ff;--season-tail:#719eeb;--season-mark:"❄"}
+[data-season=spring]{--season-ink:#f5aec9;--season-tail:#83d5a0;--season-mark:"✿"}
+.season-decor{position:relative;isolation:isolate;background-image:linear-gradient(90deg,color-mix(in srgb,var(--season-ink,transparent) var(--season-fill-left,24%),transparent),color-mix(in srgb,var(--season-ink,transparent) var(--season-fill-mid,5%),transparent) 27%,color-mix(in srgb,var(--season-tail,transparent) var(--season-fill-mid,5%),transparent) 73%,color-mix(in srgb,var(--season-tail,transparent) var(--season-fill-right,27%),transparent))}
+.winter-garland{display:none;position:absolute;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none}
+.mini-lyric .winter-garland{inset:-8px;width:calc(100% + 16px);height:calc(100% + 16px)}
+[data-season=winter] .winter-garland:not([hidden]){display:block}
+.winter-tree{position:absolute;right:16px;bottom:0;width:26px;height:33px;transform:scale(3.16);transform-origin:right bottom;z-index:-1;opacity:.54;pointer-events:none}
+.winter-tree::before{content:"";position:absolute;inset:3px 0 3px;background:repeating-linear-gradient(162deg,transparent 0 19%,#10342a99 22%,transparent 33%),linear-gradient(135deg,#759d73,#386f54 45%,#12392f);clip-path:polygon(50% 0,56% 14%,54% 14%,65% 28%,60% 27%,73% 43%,67% 42%,81% 56%,74% 55%,90% 72%,82% 71%,100% 90%,90% 89%,96% 97%,80% 95%,71% 100%,59% 97%,47% 100%,36% 97%,25% 100%,19% 96%,0 99%,12% 89%,4% 90%,24% 73%,16% 74%,31% 57%,21% 60%,36% 43%,29% 45%,42% 29%,38% 30%,47% 14%,44% 15%)}
+.winter-tree::after{content:"";position:absolute;top:0;left:9px;width:8px;height:8px;background:#ffe4a0;clip-path:polygon(50% 0,63% 33%,100% 37%,73% 60%,80% 100%,50% 78%,20% 100%,27% 60%,0 37%,37% 33%)}
+.winter-tree i{position:absolute;top:13px;left:7px;width:2px;height:2px;border-radius:50%;background:#ffcfc5;box-shadow:8px 1px #eaf7ff,-2px 7px #aee9fe,9px 7px #ffb9bf,3px 12px #ffedb3,14px 11px #b9f3d8}
+.winter-tree i::after{content:"";position:absolute;left:4px;top:17px;width:4px;height:3px;background:#80543d}
+.season-sample::after,.season-mark{position:absolute;pointer-events:none;left:clamp(8px,var(--season-mark-left,50%),calc(100% - 18px));top:var(--season-mark-top,auto);bottom:var(--season-mark-bottom,3px);z-index:-1;opacity:var(--particle-opacity,.68);color:var(--season-ink);font:var(--particle-mark-size,9px)/1 "Segoe UI Symbol",sans-serif}
+.season-sample::after,.season-mark::before{content:var(--season-mark,none)}
+.preview .season-decor{z-index:1}
+.preview.season-motion .season-mark{animation:season-mark-cycle var(--season-duration,6s) linear infinite}
+.preview.season-motion .season-mark:nth-child(2){animation-duration:calc(var(--season-duration,6s) * 1.27)}
+@keyframes season-mark-cycle{0%,100%{opacity:0}12%,88%{opacity:var(--particle-opacity,.68)}}
+.mini-lyric{margin-top:10px;padding:8px 21px;background-color:var(--fill);color:var(--ink);border-radius:min(var(--radius),12px);font-size:12px;text-align:center;opacity:var(--opacity)}
+.season-particles{position:absolute;inset:0;z-index:-1;pointer-events:none}
+.preview[data-season=none] .season-particles,.preview:not(.season-motion) .season-particles i{display:none}
+.season-particles i{position:absolute;left:12px;right:12px;top:0;height:7px;opacity:0;animation:season-drift calc(var(--season-duration,6s) * var(--particle-time)) linear var(--particle-delay) infinite}
+.season-particles i::after{content:var(--season-mark,none);position:absolute;left:0;color:var(--season-ink);font:var(--particle-drift-size,8px)/1 "Segoe UI Symbol",sans-serif}
+.season-particles i:nth-of-type(even){animation-direction:reverse;top:auto;bottom:1px}
+@keyframes season-drift{0%{transform:translate(0,-2px);opacity:0}40%{opacity:calc(var(--particle-opacity,.68) * .60)}70%{transform:translate(70%,2px)}100%{transform:translate(100%,-1px);opacity:0}}
+.game-zone-editor{padding:14px 16px 0}
+.game-zone-map{position:relative;aspect-ratio:16/9;max-height:260px;border:1px solid #51465f;border-radius:10px;overflow:hidden;touch-action:none;cursor:crosshair;background:#17151f;background-image:linear-gradient(#d0b9f016 1px,transparent 1px),linear-gradient(90deg,#d0b9f016 1px,transparent 1px);background-size:10% 10%}
+.game-zone-map::before{content:"";position:absolute;left:calc(50% - 8px);top:calc(50% - 8px);width:16px;height:16px;background:linear-gradient(transparent 7px,#9479ae 7px 9px,transparent 9px),linear-gradient(90deg,transparent 7px,#9479ae 7px 9px,transparent 9px);opacity:.55;pointer-events:none}
+.game-zone-selection{position:absolute;display:grid;place-items:center;border:1px solid #c5aef6;border-radius:6px;background:#6b509475;color:#f0e6ff;font-size:12px;font-weight:600;cursor:grab;user-select:none}
+.game-zone-map:active .game-zone-selection{cursor:grabbing}
+.game-zone-editor small{margin:8px 0 14px}
+.game-zone-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
 .tool-row,.tool-head{display:grid;grid-template-columns:minmax(100px,1fr) 62px 78px 66px;align-items:center;gap:6px}
 .tool-row input{justify-self:center}
 .tool-head{min-height:34px;color:var(--muted);font-size:11px;text-align:center}
@@ -127,8 +164,8 @@ aside{position:sticky;top:18px;background:var(--surface);border:1px solid var(--
 .mini-menu-row b{color:var(--tone);font-weight:500}
 .preview{position:relative;min-height:var(--preview-height,230px);padding:28px 15px;border-top:1px solid var(--line);display:grid;align-content:start;justify-items:center;background:radial-gradient(ellipse at 50% 12%,#352d42,#221f2a 72%);overflow:hidden}
 .preview.grid{background-image:radial-gradient(#5a5068 1px,transparent 1px),radial-gradient(ellipse at 50% 12%,#352d42,#221f2a 72%);background-size:var(--grid,22px) var(--grid,22px),100% 100%;background-position:center}
-.capsule{position:relative;width:min(100%,var(--capsule-width,145px));height:var(--capsule-height,34px);padding:0 10px;background:var(--fill,#000);color:var(--ink,#f4f4f7);border:0;border-radius:var(--radius,17px);opacity:var(--opacity,1);box-shadow:var(--shadow,0 6px 16px #0007);font-size:var(--font-size,13px);font-variant-numeric:tabular-nums;transition:width var(--duration,300ms),height var(--duration,300ms),border-radius var(--duration,300ms)}
-.capsule:hover{background:var(--fill,#000)}
+.capsule{position:relative;width:min(100%,var(--capsule-width,145px));height:var(--capsule-height,34px);padding:0 10px;background-color:var(--fill,#000);color:var(--ink,#f4f4f7);border:0;border-radius:var(--radius,17px);opacity:var(--opacity,1);box-shadow:var(--shadow,0 6px 16px #0007);font-size:var(--font-size,13px);font-variant-numeric:tabular-nums;transition:width var(--duration,300ms),height var(--duration,300ms),border-radius var(--duration,300ms)}
+.capsule:hover{background-color:var(--fill,#000)}
 .character-eyes{display:inline-flex;gap:5px;margin-left:8px;vertical-align:middle}
 .character-eyes::before,.character-eyes::after{content:"";width:3px;height:7px;border-radius:3px;background:currentColor}
 .preview.character-motion .character-eyes{animation:blink var(--blink-duration,4700ms) infinite}
@@ -145,7 +182,7 @@ aside{position:sticky;top:18px;background:var(--surface);border:1px solid var(--
   .tool-row,.tool-head{grid-template-columns:minmax(74px,1fr) 45px 49px 54px}
   .tool-order button{padding:3px 5px}
 }
-@media(prefers-reduced-motion:reduce){*,*::before{transition:none!important;animation:none!important}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}
 </style>
 </head>
 <body>
@@ -153,6 +190,7 @@ aside{position:sticky;top:18px;background:var(--surface);border:1px solid var(--
 <header><h1>Настройки Острова</h1><span id="status" role="status">Подключение…</span></header>
 <nav aria-label="Разделы настроек" role="tablist">
   <button type="button" role="tab" id="tab-appearance" aria-controls="appearance" aria-selected="true">Внешний вид</button>
+  <button type="button" role="tab" id="tab-styles" aria-controls="styles" aria-selected="false">Стили</button>
   <button type="button" role="tab" id="tab-tools" aria-controls="tools" aria-selected="false">Инструменты</button>
   <button type="button" role="tab" id="tab-menus" aria-controls="menus" aria-selected="false">Меню</button>
   <button type="button" role="tab" id="tab-effects" aria-controls="effects" aria-selected="false">Эффекты</button>
@@ -179,6 +217,42 @@ aside{position:sticky;top:18px;background:var(--surface);border:1px solid var(--
       <label class="row">Тень <input name="showShadow" type="checkbox"></label>
       <label class="row"><span>Живой остров <small>Моргает и иногда пританцовывает</small></span><input name="showCharacter" type="checkbox" checked></label>
     </section>
+  </div>
+  <div class="panel" id="styles" role="tabpanel" aria-labelledby="tab-styles" hidden>
+    <section><h2>Оформление плашек</h2>
+      <input type="hidden" name="seasonalStyle" value="none">
+      <div class="season-options" role="group" aria-label="Стиль оформления">
+        <button type="button" class="season-card" data-season="none" aria-pressed="true"><span class="season-sample season-decor" aria-hidden="true"></span>Без стиля</button>
+        <button type="button" class="season-card" data-season="summer" aria-pressed="false"><span class="season-sample season-decor" aria-hidden="true"></span>Летний</button>
+        <button type="button" class="season-card" data-season="autumn" aria-pressed="false"><span class="season-sample season-decor" aria-hidden="true"></span>Осенний</button>
+        <button type="button" class="season-card" data-season="winter" aria-pressed="false"><span class="season-sample season-decor" aria-hidden="true"><canvas class="winter-garland"></canvas></span>Зимний</button>
+        <button type="button" class="season-card" data-season="spring" aria-pressed="false"><span class="season-sample season-decor" aria-hidden="true"></span>Весенний</button>
+      </div>
+    </section>
+    <div id="season-editor" hidden>
+    <section>
+      <h2 id="season-editor-title">Палитра сезона</h2>
+      <label class="row">Основной цвет <input name="primaryColor" type="color" value="#b9e5ff"></label>
+      <label class="row">Второй цвет <input name="secondaryColor" type="color" value="#719eeb"></label>
+      <label class="row range">Интенсивность заливки <output for="fillIntensity"></output><input id="fillIntensity" name="fillIntensity" type="range" min="0" max="200" value="100" data-unit="%"></label>
+      <label class="row"><span>Менять цвета <small>Музыкальный контур, плеер и подсветка слов используют цвета выбранного сезона.</small></span><input name="seasonMusicColors" type="checkbox"></label>
+      <div class="row"><button id="reset-season" type="button">Сбросить настройки сезона</button></div>
+    </section>
+    <section><h2>Частицы</h2>
+      <label class="row"><span>Реакция на бас <small>Частицы расходятся от кромки на сильных ударах.</small></span><input name="seasonParticleBass" type="checkbox" checked></label>
+      <label class="row range">Плотность <output for="seasonParticleDensity"></output><input id="seasonParticleDensity" name="seasonParticleDensity" type="range" min="0" max="14" value="7"></label>
+      <label class="row range">Размер <output for="seasonParticleSize"></output><input id="seasonParticleSize" name="seasonParticleSize" type="range" min="50" max="180" step="5" value="100" data-unit="%"></label>
+      <label class="row range">Скорость <output for="seasonParticleSpeed"></output><input id="seasonParticleSpeed" name="seasonParticleSpeed" type="range" min="35" max="220" step="5" value="100" data-unit="%"></label>
+      <label class="row range">Непрозрачность <output for="seasonParticleOpacity"></output><input id="seasonParticleOpacity" name="seasonParticleOpacity" type="range" min="0" max="100" value="60" data-unit="%"></label>
+      <div class="row"><button id="test-season-bass" type="button">Пробный удар</button></div>
+    </section>
+    <section id="winter-garland-settings" hidden><h2>Зимний декор</h2>
+      <label class="row">Ёлка в плеере <input name="winterTreeEnabled" type="checkbox" checked></label>
+      <label class="row">Огни по краю <input name="garlandEnabled" type="checkbox" checked></label>
+      <label class="row range">Яркость <output for="garlandBrightness"></output><input id="garlandBrightness" name="garlandBrightness" type="range" min="0" max="100" value="72" data-unit="%"></label>
+      <label class="row range">Расстояние между огнями <output for="garlandSpacing"></output><input id="garlandSpacing" name="garlandSpacing" type="range" min="10" max="36" value="18" data-unit=" px"></label>
+    </section>
+    </div>
   </div>
   <div class="panel" id="tools" role="tabpanel" aria-labelledby="tab-tools" hidden>
     <section><h2>Уведомления Windows</h2>
@@ -211,7 +285,7 @@ aside{position:sticky;top:18px;background:var(--surface);border:1px solid var(--
       </select></label>
       <label class="row range"><span>Убирать капсулу через <small>Количество новых строк. При 2 первая уйдёт с появлением третьей.</small></span>
         <output for="lyricsCapsuleLifetime"></output><input id="lyricsCapsuleLifetime" name="lyricsCapsuleLifetime" type="range" min="1" max="8" value="2"></label>
-      <label class="row"><span>Плашки в «Марионетке» <small>Сколько строк остаётся одновременно. Новое щупальце начинает расти за 3 секунды до строки.</small></span>
+      <label class="row"><span>Плашки в «Марионетке» <small>Сколько строк остаётся одновременно. Перетащи плашку с Shift, чтобы новые строки появлялись рядом с выбранным местом. Ctrl+Alt+Shift+5 сбрасывает выбранную область.</small></span>
         <output for="puppetCapsuleLifetime"></output><input id="puppetCapsuleLifetime" name="puppetCapsuleLifetime" type="range" min="1" max="8" value="2"></label>
       <label class="row"><span>Скорость заполнения капсулы <small>Действует на новые плашки «Марионетки» и их обратную анимацию.</small></span>
         <output for="puppetFormationSpeed"></output><input id="puppetFormationSpeed" name="puppetFormationSpeed" type="range" min="50" max="200" step="5" value="100" data-unit="%"></label>
@@ -290,6 +364,21 @@ aside{position:sticky;top:18px;background:var(--surface);border:1px solid var(--
       <label class="row range">Пауза перед раскрытием <output for="hoverDelay"></output><input id="hoverDelay" name="hoverDelay" type="range" min="0" max="500" value="85" data-unit=" мс"></label>
       <label class="row range">Пауза перед сворачиванием <output for="collapseDelay"></output><input id="collapseDelay" name="collapseDelay" type="range" min="60" max="700" value="175" data-unit=" мс"></label>
     </section>
+    <section><h2>Зона текста в играх</h2>
+      <label class="row"><span>Ограничивать расположение строк <small>Для отдельных плашек в полноэкранных играх и режиме без рамки.</small></span><input name="gameLyricsZoneEnabled" type="checkbox"></label>
+      <div id="game-zone-controls" hidden>
+        <div class="game-zone-editor">
+          <div class="game-zone-map" id="game-zone-map" aria-hidden="true"><div class="game-zone-selection" id="game-zone-selection">Текст</div></div>
+          <small>Перетащи область на схеме. Схема соответствует экрану с островом.</small>
+        </div>
+        <div class="game-zone-fields">
+          <label class="row range">Слева <output for="gameZoneX"></output><input id="gameZoneX" name="gameZoneX" type="range" min="0" max="100" value="65" data-unit="%"></label>
+          <label class="row range">Сверху <output for="gameZoneY"></output><input id="gameZoneY" name="gameZoneY" type="range" min="0" max="100" value="58" data-unit="%"></label>
+          <label class="row range">Ширина <output for="gameZoneWidth"></output><input id="gameZoneWidth" name="gameZoneWidth" type="range" min="18" max="100" value="32" data-unit="%"></label>
+          <label class="row range">Высота <output for="gameZoneHeight"></output><input id="gameZoneHeight" name="gameZoneHeight" type="range" min="15" max="100" value="35" data-unit="%"></label>
+        </div>
+      </div>
+    </section>
     <section><h2>Привязка</h2>
       <label class="row">Показывать сетку <input name="showGrid" type="checkbox"></label>
       <label class="row">Магнитная привязка <input name="snapToGrid" type="checkbox"></label>
@@ -303,7 +392,8 @@ aside{position:sticky;top:18px;background:var(--surface);border:1px solid var(--
     <button type="button" id="preview-mode" aria-pressed="false">Развернуть</button>
   </div></div>
   <div class="preview" id="preview">
-    <button class="capsule" id="capsule" type="button" aria-label="Переключить состояние острова"><span id="capsule-label">Остров</span><span class="character-eyes" id="character-eyes" aria-hidden="true" hidden></span></button>
+    <button class="capsule season-decor" id="capsule" type="button" aria-label="Переключить состояние острова"><span id="capsule-label">Остров</span><span class="character-eyes" id="character-eyes" aria-hidden="true" hidden></span><span class="winter-tree" id="winter-tree-preview" aria-hidden="true" hidden><i></i></span><canvas class="winter-garland" aria-hidden="true"></canvas><span class="season-particles" aria-hidden="true"></span></button>
+    <div class="mini-lyric season-decor" id="mini-lyric" hidden>Строка песни<canvas class="winter-garland" aria-hidden="true"></canvas><span class="season-particles" aria-hidden="true"></span></div>
     <canvas id="liquid-preview" aria-hidden="true" hidden></canvas>
     <div class="mini-panel" id="mini-panel" hidden aria-label="Предпросмотр панели">
       <h3>Инструменты</h3>
@@ -332,14 +422,37 @@ const preview = document.querySelector("#preview");
 const capsule = document.querySelector("#capsule");
 const label = document.querySelector("#capsule-label");
 const eyes = document.querySelector("#character-eyes");
+const winterTree = document.querySelector("#winter-tree-preview");
 const canvas = document.querySelector("#liquid-preview");
 const previewMode = document.querySelector("#preview-mode");
 const previewKind = document.querySelector("#preview-kind");
 const miniPanel = document.querySelector("#mini-panel");
+const miniLyric = document.querySelector("#mini-lyric");
+const seasonCards = [...document.querySelectorAll(".season-card")];
+const particleLayers = [...preview.querySelectorAll(".season-particles")];
+const testSeasonBass = document.querySelector("#test-season-bass");
+const gameZoneControls = document.querySelector("#game-zone-controls");
+const gameZoneMap = document.querySelector("#game-zone-map");
+const gameZoneSelection = document.querySelector("#game-zone-selection");
+let zoneDrag = null;
 const miniMenu = document.querySelector("#mini-menu");
 const miniNav = document.querySelector("#mini-nav");
 const miniTitle = document.querySelector("#mini-title");
 const fields = [...form.querySelectorAll("input[name],select[name]")];
+const seasonEditor = document.querySelector("#season-editor");
+const seasonEditorTitle = document.querySelector("#season-editor-title");
+const garlandSettings = document.querySelector("#winter-garland-settings");
+const seasonFields = [...seasonEditor.querySelectorAll("input[name]")];
+const seasonBaseValues = Object.fromEntries(seasonFields.map(input => [input.name, read(input)]));
+const seasonDefaults = Object.fromEntries(seasonCards.map(card => {
+  const css = getComputedStyle(card);
+  return [card.dataset.season, {
+    primaryColor:css.getPropertyValue("--season-ink").trim(),
+    secondaryColor:css.getPropertyValue("--season-tail").trim()
+  }];
+}));
+const garlands = [...document.querySelectorAll(".winter-garland")];
+let seasonProfiles = {}, legacySeasonValues = {};
 const toolNames = { search:"Поиск", clipboard:"Буфер", notes:"Заметки", timer:"Таймер", screen:"Экран", lyrics:"Текст песни", weather:"Погода", system:"Система" };
 const palettes = {graphite:["#1c1d22","#f0f1f5","#b8c2e2"], night:["#0d1425","#eef4ff","#92afff"], cream:["#f5ede0","#2e2624","#80536d"]};
 const paletteFields = ["surfaceColor","textColor","accentColor"];
@@ -354,9 +467,234 @@ function read(input) {
   return input.value;
 }
 
+function profileFor(style) {
+  const profile = seasonProfiles[style];
+  const colors = seasonDefaults[style];
+  return {...seasonBaseValues, ...(profile ?? legacySeasonValues),
+    primaryColor:profile?.primaryColor || colors.primaryColor || seasonBaseValues.primaryColor,
+    secondaryColor:profile?.secondaryColor || colors.secondaryColor || seasonBaseValues.secondaryColor};
+}
+
+function loadSeasonEditor() {
+  const profile = profileFor(form.elements.seasonalStyle.value || "none");
+  for (const input of seasonFields) {
+    if (input.type === "checkbox") input.checked = profile[input.name];
+    else input.value = profile[input.name];
+  }
+}
+
+function renderGarland(canvas, phase = 0) {
+  const rect = canvas.getBoundingClientRect();
+  if (rect.width < 24 || rect.height < 16) return;
+  const parent = canvas.parentElement;
+  const radius = parseFloat(getComputedStyle(parent).borderTopLeftRadius) || 0;
+  const spacing = Number(canvas.dataset.spacing || 18);
+  const resolution = devicePixelRatio || 1;
+  const key = [rect.width,rect.height,radius,spacing,resolution,phase].join("/");
+  if (canvas.dataset.paint === key) return;
+  canvas.dataset.paint = key;
+  canvas.width = Math.ceil(rect.width * resolution);
+  canvas.height = Math.ceil(rect.height * resolution);
+  const drawing = canvas.getContext("2d");
+  drawing.scale(resolution,resolution);
+  const outside = parent === miniLyric;
+  const left=outside ? 8 : 4.5, right=rect.width-left, top=outside ? 8 : 2.5;
+  const bottom=rect.height-(outside ? 8 : 6.5);
+  const corner = outside ? Math.min(radius,(bottom-top)/2) : Math.max(5,Math.min(radius*.68,12));
+  const from=left+corner, to=right-corner, middle=(top+bottom)/2;
+  const sag=outside ? 0 : Math.max(1.4,Math.min(4,(bottom-top)*.11));
+  const spans=Math.max(1,Math.min(9,Math.round((to-from)/86)));
+  const points=[{x:from,y:top,distance:0}];
+  function addPoint(x,y) {
+    const last=points.at(-1);
+    points.push({x,y,distance:last.distance+Math.hypot(x-last.x,y-last.y)});
+  }
+  function curve(cx,cy,x,y) {
+    const start=points.at(-1);
+    for(let part=1;part<=12;part++) {
+      const t=part/12, s=1-t;
+      addPoint(s*s*start.x+2*s*t*cx+t*t*x,s*s*start.y+2*s*t*cy+t*t*y);
+    }
+  }
+  function swags(start,end,y,depth) {
+    for(let index=0;index<spans;index++) {
+      for(let part=1;part<=14;part++) {
+        const t=part/14;
+        addPoint(start+(end-start)*(index+t)/spans,y+depth*Math.sin(Math.PI*t)**2);
+      }
+    }
+  }
+  swags(from,to,top,sag);
+  curve(right,top,right,middle);
+  curve(right,bottom,to,bottom);
+  swags(to,from,bottom,sag*.82);
+  curve(left,bottom,left,middle);
+  curve(left,top,from,top);
+  drawing.beginPath();
+  for (const point of points) drawing.lineTo(point.x,point.y);
+  drawing.lineWidth = .75;
+  drawing.strokeStyle = "#8fb7ac7d";
+  drawing.stroke();
+  const perimeter = points.at(-1).distance;
+  const count = Math.max(6,Math.round(2*(right-left+bottom-top)/spacing));
+  let segment=1;
+  for (let index=0; index<count; index++) {
+    const stagger=Math.sin(index*2.399)*.10;
+    const distance=(index+.5)*perimeter/count;
+    while(points[segment].distance<distance) segment++;
+    const a=points[segment-1], b=points[segment];
+    const share=(distance-a.distance)/(b.distance-a.distance);
+    const cordX=a.x+(b.x-a.x)*share, cordY=a.y+(b.y-a.y)*share;
+    const length=Math.hypot(b.x-a.x,b.y-a.y);
+    const swing=outside && phase ? Math.sin(phase*3.05-index*.57)*1.8 : 0;
+    const x=outside && length>0 ? cordX+((b.y-a.y)*(2.8+stagger)+(b.x-a.x)*swing)/length : cordX;
+    const y=outside && length>0 ? cordY+(-(b.x-a.x)*(2.8+stagger)+(b.y-a.y)*swing)/length : cordY+1.9;
+    drawGarlandBulb(drawing,index,cordX,cordY,x,y,stagger+swing*.16);
+  }
+}
+const garlandBulbColors = ["#ffde94","#91ddff","#ffa0b1","#9defcf"];
+function drawGarlandBulb(drawing,index,hookX,hookY,x,y,stagger) {
+  drawing.beginPath();
+  drawing.moveTo(hookX,hookY);
+  drawing.lineTo(x,y);
+  drawing.lineWidth=.75;
+  drawing.strokeStyle="#8fb7ac7d";
+  drawing.stroke();
+  const color = garlandBulbColors[index % garlandBulbColors.length];
+  const halo = drawing.createRadialGradient(x,y,0,x,y,4.5);
+  halo.addColorStop(0,color+"ad");
+  halo.addColorStop(1,color+"00");
+  drawing.fillStyle=halo;
+  drawing.fillRect(x-4.5,y-4.5,9,9);
+  drawing.fillStyle=color;
+  drawing.beginPath();
+  drawing.ellipse(x,y,1.42,2.14,stagger*1.32,0,Math.PI*2);
+  drawing.fill();
+}
+const garlandResize = new ResizeObserver(entries => {
+  for (const {target} of entries) renderGarland(target);
+});
+for (const canvas of garlands) garlandResize.observe(canvas);
+
+function applySeasonPaint(element, style, profile) {
+  for (const [name,value] of Object.entries({
+    "--season-ink":style==="none" ? "" : profile.primaryColor,
+    "--season-tail":style==="none" ? "" : profile.secondaryColor,
+    "--season-fill-left":.24*profile.fillIntensity+"%",
+    "--season-fill-mid":.05*profile.fillIntensity+"%",
+    "--season-fill-right":.27*profile.fillIntensity+"%"
+  })) element.style.setProperty(name,value);
+}
+
+function positionSeasonMark(element) {
+  const current = Number(element.dataset.markPosition);
+  const position = Number.isFinite(current) ? (current + .22 + Math.random() * .56) % 1 : Math.random();
+  const top = Math.random() < .5;
+  element.dataset.markPosition = position;
+  element.style.setProperty("--season-mark-left", (position * 100) + "%");
+  element.style.setProperty("--season-mark-top", top ? "2px" : "auto");
+  element.style.setProperty("--season-mark-bottom", top ? "auto" : "3px");
+}
+
+for (const sample of document.querySelectorAll(".season-sample"))
+  positionSeasonMark(sample);
+for (const layer of particleLayers) {
+  for (let index = 0; index < 14; index++) {
+    const sample = document.createElement(index < 2 ? "span" : "i");
+    if (index < 2) {
+      sample.className = "season-mark";
+      positionSeasonMark(sample);
+      sample.addEventListener("animationiteration", () => positionSeasonMark(sample));
+    } else {
+      sample.style.setProperty("--particle-time", String(.77 + (index % 6) * .10));
+      sample.style.setProperty("--particle-delay", (-index * .73) + "s");
+    }
+    layer.append(sample);
+  }
+}
+
+testSeasonBass.addEventListener("click", () => {
+  for (const layer of particleLayers) {
+    for (const animation of layer.getAnimations()) animation.cancel();
+    layer.animate([
+      { transform:"scale(1)", filter:"brightness(1)" },
+      { transform:"scale(1.15,1.19)", filter:"brightness(1.5)", offset:.18 },
+      { transform:"scale(1)", filter:"brightness(1)" }
+    ], { duration:470, easing:"cubic-bezier(.18,.64,.3,1)" });
+  }
+});
+
+function setGameZonePosition(x, y) {
+  const fields = form.elements;
+  const left = Math.round(Math.min(100 - read(fields.gameZoneWidth), Math.max(0,x)));
+  const top = Math.round(Math.min(100 - read(fields.gameZoneHeight), Math.max(0,y)));
+  if (read(fields.gameZoneX) !== left) {
+    fields.gameZoneX.value = left;
+    pending.gameZoneX = left;
+  }
+  if (read(fields.gameZoneY) !== top) {
+    fields.gameZoneY.value = top;
+    pending.gameZoneY = top;
+  }
+}
+
+function mapPoint(event) {
+  const bounds = gameZoneMap.getBoundingClientRect();
+  return {x:(event.clientX - bounds.left) * 100 / bounds.width,
+    y:(event.clientY - bounds.top) * 100 / bounds.height};
+}
+
+gameZoneMap.addEventListener("pointerdown", event => {
+  if (!ready || event.button !== 0 || zoneDrag) return;
+  const point = mapPoint(event);
+  const inside = gameZoneSelection.contains(event.target);
+  zoneDrag = {pointer:event.pointerId,
+    x:inside ? point.x - config.gameZoneX : config.gameZoneWidth / 2,
+    y:inside ? point.y - config.gameZoneY : config.gameZoneHeight / 2};
+  gameZoneMap.setPointerCapture(event.pointerId);
+  setGameZonePosition(point.x - zoneDrag.x, point.y - zoneDrag.y);
+  rerender();
+});
+gameZoneMap.addEventListener("pointermove", event => {
+  if (zoneDrag?.pointer !== event.pointerId) return;
+  const point = mapPoint(event);
+  setGameZonePosition(point.x - zoneDrag.x, point.y - zoneDrag.y);
+  rerender();
+});
+for (const eventName of ["pointerup","pointercancel","lostpointercapture"])
+  gameZoneMap.addEventListener(eventName, event => {
+    if (zoneDrag?.pointer !== event.pointerId) return;
+    zoneDrag = null;
+    schedule(0);
+  });
+
 function rerender() {
   config = { ...Object.fromEntries(fields.map(input => [input.name, read(input)])), ...extras };
   const theme = config.customPalette ? "custom" : config.lightTheme ? "light" : "dark";
+  preview.dataset.season = config.seasonalStyle;
+  config.seasonInk = config.seasonalStyle === "none" ? "" : config.primaryColor;
+  config.seasonTail = config.seasonalStyle === "none" ? "" : config.secondaryColor;
+  applySeasonPaint(preview,config.seasonalStyle,config);
+  seasonEditor.hidden = config.seasonalStyle === "none";
+  const activeSeasonCard = seasonCards.find(card => card.dataset.season === config.seasonalStyle);
+  seasonEditorTitle.textContent = activeSeasonCard ? activeSeasonCard.textContent.trim() + " стиль" : "Палитра сезона";
+  garlandSettings.hidden = config.seasonalStyle !== "winter";
+  form.elements.garlandBrightness.disabled = form.elements.garlandSpacing.disabled = !config.garlandEnabled;
+  preview.classList.toggle("season-motion", config.animate);
+  const hasParticles = config.seasonalStyle !== "none" && config.seasonParticleOpacity > 0;
+  for (const layer of particleLayers)
+    for (const [index, node] of [...layer.children].entries())
+      node.hidden = !hasParticles || index >= config.seasonParticleDensity;
+  testSeasonBass.disabled = !hasParticles || config.seasonParticleDensity === 0 ||
+    !config.seasonParticleBass || !config.animate;
+  gameZoneControls.hidden = !config.gameLyricsZoneEnabled;
+  Object.assign(gameZoneSelection.style, {left:config.gameZoneX+"%", top:config.gameZoneY+"%",
+    width:config.gameZoneWidth+"%", height:config.gameZoneHeight+"%"});
+  for (const card of seasonCards) {
+    const style = card.dataset.season;
+    card.setAttribute("aria-pressed", style === config.seasonalStyle);
+    applySeasonPaint(card.querySelector(".season-sample"),style,profileFor(style));
+  }
   for (const button of document.querySelectorAll("[data-theme]"))
     button.setAttribute("aria-pressed", button.dataset.theme === theme);
   for (const button of document.querySelectorAll("[data-palette]"))
@@ -401,6 +739,8 @@ function rerender() {
   const size = config.islandSize / 100;
   const panelPreview = previewKind.value === "panel";
   const islandPreview = previewKind.value === "island";
+  winterTree.hidden = !expanded || !config.showMedia || config.seasonalStyle !== "winter" ||
+    !config.winterTreeEnabled;
   const fill = config.customPalette ? config.surfaceColor : config.lightTheme ? "#f4f1ec" : "#000000";
   const ink = config.customPalette ? config.textColor : config.lightTheme ? "#1e1b1c" : "#f4f4f7";
   const tone = config.customPalette ? config.accentColor : config.lightTheme ? "#58437e" : "#c5aef6";
@@ -410,6 +750,7 @@ function rerender() {
   preview.classList.toggle("character-motion", config.showCharacter && config.characterBlink && config.animate);
   eyes.hidden = !config.showCharacter || expanded || night;
   capsule.hidden = !islandPreview;
+  miniLyric.hidden = !islandPreview || document.querySelector("#styles").hidden;
   miniPanel.hidden = !panelPreview;
   miniMenu.hidden = previewKind.value !== "menu";
   previewMode.hidden = !islandPreview;
@@ -421,9 +762,14 @@ function rerender() {
     "--grid": config.gridSize / 3 + "px", "--duration": config.animate ? 44000 / config.animationSpeed + "ms" : "0ms",
     "--fill": fill, "--ink": ink, "--tone":tone,
     "--opacity": config.islandOpacity / 100, "--shadow": config.showShadow ? "0 6px 16px #0007" : "none",
-    "--capsule-width": (expanded ? 312 : 152) * size + "px", "--capsule-height": (expanded ? 84 : 34) * size + "px",
+    "--capsule-width": (expanded ? 312 : 152) * size + "px",
+    "--capsule-height": (expanded ? (winterTree.hidden ? 84 : 112) : 34) * size + "px",
     "--font-size": 13 * size + "px", "--radius": (expanded ? 26 : 17) * size * config.cornerRoundness / 100 + "px",
     "--blink-duration": 470000 / config.animationSpeed + "ms",
+    "--season-duration": 65000000 / (config.animationSpeed * config.seasonParticleSpeed) + "ms",
+    "--particle-opacity": config.seasonParticleOpacity / 100,
+    "--particle-mark-size": 9 * config.seasonParticleSize / 100 + "px",
+    "--particle-drift-size": 7 * config.seasonParticleSize / 100 + "px",
     "--mini-width": config.panelWidth * .52 + "px",
     "--mini-height": config.panelHeight * .46 + "px",
     "--mini-radius": config.panelRadius * .55 + "px",
@@ -434,6 +780,17 @@ function rerender() {
     "--preview-height": panelPreview ? config.panelHeight * .46 + 48 + "px" : Math.max(205, 121 * size) + "px"
   };
   for (const [key, value] of Object.entries(values)) preview.style.setProperty(key, value);
+  for (const canvas of garlands) {
+    const sample = canvas.closest(".season-card");
+    const options = sample ? profileFor("winter") : config;
+    const onContour = canvas.parentElement === capsule && config.showMedia &&
+      config.showMusicGlow && config.musicGlowIntensity > 0;
+    canvas.hidden = onContour || !(sample || config.seasonalStyle === "winter") || !options.garlandEnabled ||
+      options.garlandBrightness === 0;
+    canvas.style.opacity = options.garlandBrightness / 100;
+    canvas.dataset.spacing = options.garlandSpacing;
+    if (!canvas.hidden) renderGarland(canvas);
+  }
   if (panelPreview) renderPanelPreview();
   const now = new Date();
   const text = [];
@@ -542,7 +899,21 @@ function changeExtras(values) {
   schedule(0);
 }
 
-function edge(context, left, right, y, color, thickness, alpha) {
+function fillWave(context, left, right) {
+  context.fillStyle = config.fill;
+  context.fill();
+  if (!config.seasonInk || right <= left) return;
+  const wash = context.createLinearGradient(left, 0, right, 0);
+  const alpha = base => Math.round(base*config.fillIntensity/100).toString(16).padStart(2,"0");
+  wash.addColorStop(0, config.seasonInk + alpha(62));
+  wash.addColorStop(.27, config.seasonInk + alpha(13));
+  wash.addColorStop(.73, config.seasonTail + alpha(13));
+  wash.addColorStop(1, config.seasonTail + alpha(69));
+  context.fillStyle = wash;
+  context.fill();
+}
+
+function edge(context, left, right, y, color, thickness, alpha, pillLeft, pillRight) {
   context.lineTo(right,y);
   context.save();
   context.strokeStyle = color;
@@ -553,7 +924,7 @@ function edge(context, left, right, y, color, thickness, alpha) {
   context.lineTo(right,y-2);
   context.lineTo(left,y-2);
   context.closePath();
-  context.fill();
+  fillWave(context,pillLeft,pillRight);
 }
 function perimeterWave(ctx, left, top, width, height, radius, amplitude, tick, size) {
   const right = left + width, bottom = top + height;
@@ -562,6 +933,10 @@ function perimeterWave(ctx, left, top, width, height, radius, amplitude, tick, s
   const perimeter = 2*(horizontal+vertical)+4*arc;
   const lobes = Math.max(4,Math.round(perimeter/(27*size)));
   const highlights = config.contourTwoTone ? new Path2D() : null;
+  const bulbCount = config.seasonalStyle==="winter" && config.garlandEnabled && config.garlandBrightness>0
+    ? Math.min(96,Math.max(6,Math.round(2*(width+height)/config.garlandSpacing))) : 0;
+  const bulbs = bulbCount ? [] : null;
+  let bulbIndex=0, lastX=0, lastY=0, lastNormalX=0, lastNormalY=0, lastDistance=0;
   let highlighting = false;
   let traveled = 0;
   function plot(x,y,nx,ny,d) {
@@ -572,6 +947,18 @@ function perimeterWave(ctx, left, top, width, height, radius, amplitude, tick, s
     const depth = amplitude*(.32+.68*Math.max(0,ny)+.12*Math.max(0,-ny))*(.05+peak);
     const px = x+nx*depth, py = y+ny*depth;
     ctx.lineTo(px,py);
+    if (bulbs) {
+      for (;bulbIndex<bulbCount;bulbIndex++) {
+        const stagger=Math.sin(bulbIndex*2.399)*.10;
+        const attachment=(bulbIndex+.5)*perimeter/bulbCount;
+        if (attachment>d) break;
+        const mix=(attachment-lastDistance)/Math.max(.001,d-lastDistance);
+        const hookX=lastX+(px-lastX)*mix, hookY=lastY+(py-lastY)*mix;
+        const dx=lastNormalX+(nx-lastNormalX)*mix, dy=lastNormalY+(ny-lastNormalY)*mix;
+        bulbs.push([bulbIndex,hookX,hookY,hookX+dx*(2.35+stagger)+stagger,hookY+dy*(2.35+stagger)+.85,stagger]);
+      }
+      lastX=px; lastY=py; lastNormalX=nx; lastNormalY=ny; lastDistance=d;
+    }
     if (highlights && peak > .50) {
       if (highlighting) highlights.lineTo(px,py);
       else highlights.moveTo(px,py);
@@ -604,28 +991,40 @@ function perimeterWave(ctx, left, top, width, height, radius, amplitude, tick, s
   corner(left+r,bottom-r,Math.PI/2);
   side(left,bottom-r,0,-1,-1,0,vertical);
   corner(left+r,top+r,Math.PI);
+  if (bulbs) plot(left+r,top,0,-1,perimeter);
   ctx.closePath();
-  ctx.strokeStyle = config.waveColor;
+  const seasonalContour = config.seasonMusicColors && config.seasonInk;
+  ctx.strokeStyle = seasonalContour || config.waveColor;
   ctx.lineWidth = 1.55*size;
   ctx.globalAlpha = (.28+config.musicGlowIntensity*.0072)*(config.musicNightMode && !expanded ? .45 : 1);
+  if (config.seasonInk) fillWave(ctx,left+.65,right-.65);
   ctx.stroke();
   if (highlights) {
     const color = Number.parseInt(config.waveColor.slice(1),16);
     const channel = shift => (((color >> shift) & 255) + 255) >> 1;
-    ctx.strokeStyle = `rgb(${channel(16)},${channel(8)},${channel(0)})`;
+    ctx.strokeStyle = seasonalContour ? config.seasonTail : `rgb(${channel(16)},${channel(8)},${channel(0)})`;
     ctx.globalAlpha *= .83;
     ctx.lineWidth = 1.4*size;
     ctx.lineCap = "round";
     ctx.stroke(highlights);
+  }
+  if (bulbs) {
+    ctx.globalAlpha=config.garlandBrightness/100;
+    for (const bulb of bulbs) drawGarlandBulb(ctx,...bulb);
   }
 }
 function draw(time) {
   frame = 0;
   const contour = config.showMusicGlow && config.musicGlowIntensity > 0;
   const animate = config.animate && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const lyricGarland = miniLyric.querySelector(".winter-garland");
+  const animateGarland = animate && !miniLyric.hidden && !lyricGarland.hidden;
+  if (animateGarland)
+    renderGarland(lyricGarland, Math.floor(time / 34) * .034 * config.animationSpeed / 100);
   const waves = previewKind.value === "island" && config.showMedia && (contour || (animate && expanded && config.showWaves));
   if (!waves) {
     canvas.hidden = true;
+    if (animateGarland) frame = requestAnimationFrame(draw);
     return;
   }
   canvas.hidden = false;
@@ -657,17 +1056,21 @@ function draw(time) {
       const amplitude = Math.min(18,config.waveHeight*.132)*size;
       ctx.lineTo(left+u,y+envelope*amplitude*(.12+Math.pow(lobes,1.8)*pulse));
     }
-    edge(ctx,left,x+usable/2,y,config.waveColor, size, 1);
+    edge(ctx,left,x+usable/2,y,config.waveColor,size,1,pill.left-bounds.left,pill.right-bounds.left);
   }
   if (animate) frame = requestAnimationFrame(draw);
 }
 
 function hydrate(data) {
   for (const input of fields) {
-    if (Object.hasOwn(pending, input.name)) continue;
+    if (seasonFields.includes(input) || Object.hasOwn(pending, input.name)) continue;
     if (input.type === "checkbox") input.checked = Boolean(data[input.name]);
     else input.value = data[input.name];
   }
+  legacySeasonValues = Object.fromEntries(seasonFields.filter(input => Object.hasOwn(data,input.name))
+    .map(input => [input.name,data[input.name]]));
+  seasonProfiles = {...data.seasonProfiles,...pending.seasonProfiles};
+  loadSeasonEditor();
   for (const key of Object.keys(extras)) if (!Object.hasOwn(pending,key)) extras[key] = data[key] ?? extras[key];
   updateToolRows();
   rerender();
@@ -698,7 +1101,9 @@ async function save() {
     hydrate(await response.json());
     writeStatus("Сохранено", "ready");
   } catch {
+    const profiles = {...changes.seasonProfiles,...pending.seasonProfiles};
     pending = {...changes,...pending};
+    if (Object.keys(profiles).length) pending.seasonProfiles = profiles;
     writeStatus("Не удалось сохранить", "error");
     return;
   } finally { saving = false; }
@@ -745,6 +1150,24 @@ for (const button of document.querySelectorAll("[data-theme]"))
   button.addEventListener("click",()=>{
     if (ready) changeExtras({customPalette:button.dataset.theme==="custom",lightTheme:button.dataset.theme==="light"});
   });
+for (const card of seasonCards)
+  card.addEventListener("click", () => {
+    if (!ready) return;
+    pending.seasonalStyle = form.elements.seasonalStyle.value = card.dataset.season;
+    loadSeasonEditor();
+    rerender();
+    schedule(0);
+  });
+document.querySelector("#reset-season").addEventListener("click", () => {
+  if (!ready) return;
+  const style = config.seasonalStyle;
+  const defaults = {...seasonBaseValues,...seasonDefaults[style]};
+  seasonProfiles[style] = defaults;
+  pending.seasonProfiles = {...pending.seasonProfiles,[style]:defaults};
+  loadSeasonEditor();
+  rerender();
+  schedule(0);
+});
 for (const button of document.querySelectorAll("[data-palette]"))
   button.addEventListener("click",()=>{
     if (!ready) return;
@@ -755,7 +1178,15 @@ for (const button of document.querySelectorAll("[data-palette]"))
 form.addEventListener("input",event=>{
   const input=event.target;
   if (!input.name || !ready) return;
-  pending[input.name]=read(input);
+  if (seasonFields.includes(input)) {
+    const style = config.seasonalStyle;
+    const profile = Object.fromEntries(seasonFields.map(field => [field.name,read(field)]));
+    seasonProfiles[style] = profile;
+    pending.seasonProfiles = {...pending.seasonProfiles,[style]:profile};
+  } else
+    pending[input.name]=read(input);
+  if (input.name.startsWith("gameZone"))
+    setGameZonePosition(read(form.elements.gameZoneX), read(form.elements.gameZoneY));
   rerender();
   schedule(input.type==="range" || input.type==="color" ? 180 : 0);
 });
